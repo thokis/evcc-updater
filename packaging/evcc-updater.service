@@ -1,0 +1,36 @@
+# systemd unit for the evcc updater web UI.
+#
+# Install:
+#   sudo cp evcc-updater /usr/local/bin/
+#   sudo cp packaging/evcc-updater.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now evcc-updater
+#
+# Then open http://<device-ip>:7071 in a browser.
+# (evcc's own UI is on :7070, so the updater uses :7071.)
+#
+# Why root? Replacing the evcc binary and running `systemctl stop/start evcc`
+# both need administrator rights. Running the updater as root is the simplest
+# option on a single-purpose embedded device. If you prefer to run it as the
+# "evcc" user instead, see the sudoers approach in the README and change
+# User=/Group= below to evcc, and start it with --sudo.
+
+[Unit]
+Description=evcc Updater Web UI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# evcc itself uses :7070, so the updater listens on :7071.
+ExecStart=/usr/local/bin/evcc-updater --listen :7071
+# Create the backup directory and let the service write to it.
+StateDirectory=evcc-updater
+Restart=on-failure
+RestartSec=5
+# Run as administrator so it can swap the binary and control the evcc service.
+User=root
+Group=root
+
+[Install]
+WantedBy=multi-user.target

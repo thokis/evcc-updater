@@ -1,0 +1,16 @@
+# OPTIONAL: only needed if you run the updater as the unprivileged "evcc"
+# user (User=evcc in the service unit) instead of as root, AND start it with
+# the --sudo flag.
+#
+# This grants the evcc user permission to stop/start ONLY the evcc service
+# without a password. It does NOT grant the right to replace the binary, so
+# with this approach the evcc binary must live somewhere the evcc user can
+# write to (e.g. /opt/evcc/evcc owned by evcc). For most setups, running the
+# updater as root (the default service unit) is simpler.
+#
+# Install:
+#   sudo cp packaging/evcc-updater.sudoers /etc/sudoers.d/evcc-updater
+#   sudo chmod 0440 /etc/sudoers.d/evcc-updater
+#   sudo visudo -c        # verify syntax
+
+evcc ALL=(root) NOPASSWD: /bin/systemctl stop evcc, /bin/systemctl start evcc, /usr/bin/systemctl stop evcc, /usr/bin/systemctl start evcc

@@ -1,0 +1,899 @@
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>evcc Updater</title>
+<style>
+  /* ---- evcc brand font (Montserrat: Medium for body, Bold for headings) ---- */
+  @font-face {
+    font-family: "Montserrat";
+    src: url("/font/Montserrat-Medium.woff2") format("woff2");
+    font-weight: normal; font-style: normal; font-display: swap;
+  }
+  @font-face {
+    font-family: "Montserrat";
+    src: url("/font/Montserrat-Bold.woff2") format("woff2");
+    font-weight: bold; font-style: normal; font-display: swap;
+  }
+
+  /* ---- evcc design tokens (matched to the evcc web UI) ---- */
+  :root {
+    --evcc-green: #0fde41;
+    --evcc-dark-green: #0ba631;
+    --evcc-darker-green: #076f20;
+    --evcc-yellow: #faf000;
+
+    --bg: #f3f3f7;
+    --box: #ffffff;
+    --box-border: #e6e6ee;
+    --text: #28293e;
+    --text-muted: #6b6c7e;
+    --primary: var(--evcc-dark-green);
+    --primary-hover: var(--evcc-darker-green);
+    --danger: #dc3545;
+    --warning: #e6a100;
+
+    --radius: 1rem;
+    --radius-sm: 10px;
+    --shadow: 0 0.25rem 1rem rgba(0,0,0,.06);
+    --transition: 250ms;
+
+    --font: Montserrat, system-ui, -apple-system, "Segoe UI", Roboto,
+            "Helvetica Neue", Arial, sans-serif;
+  }
+  html.dark {
+    --bg: #010322;
+    --box: #28293e;
+    --box-border: #151630;
+    --text: #ffffff;
+    --text-muted: #b5b6c3;
+    --primary: var(--evcc-green);
+    --primary-hover: var(--evcc-dark-green);
+    --shadow: 0 0.25rem 1rem rgba(0,0,0,.45);
+  }
+  @media (prefers-color-scheme: dark) {
+    html:not(.light) {
+      --bg: #010322; --box: #28293e; --box-border: #151630;
+      --text: #ffffff; --text-muted: #b5b6c3;
+      --primary: var(--evcc-green); --primary-hover: var(--evcc-dark-green);
+      --shadow: 0 0.25rem 1rem rgba(0,0,0,.45);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: var(--font); font-size: 14px; line-height: 1.5;
+    background: var(--bg); color: var(--text);
+    transition: background var(--transition), color var(--transition);
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+
+  /* ---- header ---- */
+  header { display: flex; align-items: center; gap: .5rem; padding: .25rem 0 1.5rem; }
+  /* matches evcc h1: Montserrat bold, 1.25rem, uppercase, no letter-spacing */
+  .brand {
+    font-weight: bold; font-size: 1.25rem;
+    text-transform: uppercase; color: var(--text);
+  }
+  .theme-toggle {
+    margin-left: auto; align-self: center; border: none; background: transparent; cursor: pointer;
+    color: var(--text-muted); padding: 0; width: 36px; height: 36px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: color var(--transition), background var(--transition);
+  }
+  .theme-toggle:hover { color: var(--primary); background: var(--box-border); }
+  /* show moon in light mode, sun in dark mode */
+  .theme-toggle .ico-sun { display: none; }
+  html.dark .theme-toggle .ico-moon { display: none; }
+  html.dark .theme-toggle .ico-sun { display: inline; }
+  @media (prefers-color-scheme: dark) {
+    html:not(.light) .theme-toggle .ico-moon { display: none; }
+    html:not(.light) .theme-toggle .ico-sun { display: inline; }
+  }
+
+  /* ---- cards ---- */
+  .card {
+    background: var(--box); border: 1px solid var(--box-border);
+    border-radius: var(--radius); padding: 1.25rem; margin-bottom: 1.25rem;
+    box-shadow: var(--shadow);
+  }
+  .card h2 {
+    margin: 0 0 1rem; font-size: 1rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .03em; color: var(--text-muted);
+  }
+
+  /* ---- current version ---- */
+  .current { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+  .current .num { font-size: 2rem; font-weight: 700; }
+  .current .commit { color: var(--text-muted); font-size: .9rem; }
+  .meta { color: var(--text-muted); font-size: .85rem; margin-top: .75rem; }
+  .meta code { background: var(--bg); padding: .1rem .4rem; border-radius: 6px; }
+
+  /* ---- update suggestion (in the installed-version card) ---- */
+  #updateAvail:empty { display: none; }
+  .update-suggest {
+    margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--box-border);
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  }
+  .update-suggest .ua-text { flex: 1 1 auto; min-width: 0; }
+  .update-suggest .ua-label {
+    display: block; font-size: .7rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--primary); margin-bottom: .15rem;
+  }
+  .update-suggest .ua-ver { font-size: 1.1rem; font-weight: 700; }
+  .update-suggest .ua-ver .arrow { color: var(--text-muted); margin: 0 .35rem; font-weight: 400; }
+  .update-suggest .btn { flex: none; }
+  .backup-row {
+    margin-top: 1.1rem; padding-top: 1.1rem; border-top: 1px solid var(--box-border);
+    display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+  }
+  .backup-row .muted { flex: 1 1 200px; color: var(--text-muted); font-size: .9rem; }
+  .backup-row .btn { flex: none; }
+  .uptodate { margin-top: 1rem; display: flex; align-items: center; gap: .5rem; color: var(--text-muted); font-size: .95rem; }
+  .uptodate .check {
+    width: 1.4rem; height: 1.4rem; flex: none; border-radius: 50%;
+    background: var(--primary); color: #fff; display: inline-flex; align-items: center; justify-content: center;
+    font-size: .85rem; font-weight: 700;
+  }
+
+  /* ---- collapsible section header ---- */
+  .section-toggle {
+    width: 100%; display: flex; align-items: center; gap: .6rem; cursor: pointer;
+    background: none; border: none; padding: 0; font-family: inherit; color: var(--text-muted);
+    font-size: 1rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em;
+  }
+  .section-toggle .muted-note { flex: 1 1 auto; text-align: left; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: .85rem; }
+  .section-toggle .chev { transition: transform var(--transition); }
+  .section-toggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  #releasesWrap > p.muted { margin-top: 1rem; }
+
+  /* ---- banners ---- */
+  .banner {
+    border-radius: var(--radius-sm); padding: .85rem 1rem; margin: 0 0 1rem;
+    border: 1px solid transparent; font-size: .95rem;
+  }
+  .banner .hint { display: block; margin-top: .35rem; opacity: .85; font-size: .88rem; }
+  .banner.error { border-color: var(--danger); box-shadow: 0 0 .5rem rgba(220,53,69,.25); }
+  .banner.error .title { color: var(--danger); font-weight: 700; }
+  .banner.warn { border-color: var(--warning); }
+  .banner.warn .title { color: var(--warning); font-weight: 700; }
+  .banner.ok { border-color: var(--primary); }
+  .banner.ok .title { color: var(--primary); font-weight: 700; }
+
+  /* ---- release list ---- */
+  .release {
+    border: 1px solid var(--box-border); border-radius: var(--radius-sm);
+    padding: .85rem 1rem; margin-bottom: .6rem; cursor: pointer;
+    transition: border-color var(--transition), background var(--transition);
+  }
+  .release:hover { border-color: var(--primary); }
+  .release.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary) inset; }
+  .release.disabled { opacity: .5; cursor: not-allowed; }
+  .release-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+  .release-tag { font-weight: 700; font-size: 1.05rem; }
+  .release-date { color: var(--text-muted); font-size: .82rem; }
+  .badge {
+    font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    padding: .15rem .5rem; border-radius: 999px; white-space: nowrap;
+  }
+  .badge.current { background: var(--primary); color: #fff; }
+  .badge.pre { background: var(--evcc-yellow); color: #4a4500; }
+  .badge.newer { border: 1px solid var(--primary); color: var(--primary); }
+  .badge.na { background: var(--bg); color: var(--text-muted); }
+  .notes-toggle {
+    background: none; border: none; color: var(--primary); cursor: pointer;
+    font-size: .82rem; padding: .35rem 0 0; font-family: inherit;
+  }
+  .notes {
+    display: none; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--box-border);
+    font-size: .88rem; color: var(--text-muted); max-height: 260px; overflow: auto;
+  }
+  .notes.open { display: block; }
+  .notes .nh { font-weight: 700; color: var(--text); margin: .7rem 0 .3rem; }
+  .notes .nh:first-child { margin-top: 0; }
+  .notes .nh2 { font-size: 1rem; }
+  .notes .nh3, .notes .nh4 { font-size: .92rem; }
+  .notes ul.nl { margin: .2rem 0 .6rem; padding-left: 1.15rem; }
+  .notes ul.nl li { margin: .18rem 0; }
+  .notes p { margin: .3rem 0; }
+  .notes a { color: var(--primary); text-decoration: none; }
+  .notes a:hover { text-decoration: underline; }
+  .notes code { background: var(--bg); padding: .05rem .3rem; border-radius: 4px; font-size: .85em; }
+
+  /* ---- buttons ---- */
+  .btn {
+    font-family: inherit; font-size: 1rem; font-weight: 700; cursor: pointer;
+    border: 2px solid var(--primary); border-radius: var(--radius-sm);
+    background: var(--primary); color: #fff; padding: .7rem 1.4rem;
+    transition: background var(--transition), border-color var(--transition);
+  }
+  .btn:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.full { width: 100%; }
+  .btn-row { display: flex; gap: .75rem; align-items: center; }
+
+  /* ---- locked controls while an update/upload is running ---- */
+  body.busy #updateAvail .btn,
+  body.busy #allVersionsToggle,
+  body.busy .file-label,
+  body.busy .upload-row .btn,
+  body.busy .release,
+  body.busy #backupBtn,
+  body.busy #updateAvail .notes-toggle { pointer-events: none; }
+  body.busy #updateAvail .btn,
+  body.busy #allVersionsToggle,
+  body.busy #backupBtn,
+  body.busy .file-label { opacity: .5; }
+
+  /* ---- custom upload ---- */
+  .card p.muted { color: var(--text-muted); font-size: .9rem; margin: -.5rem 0 1rem; }
+  .upload-row { display: flex; gap: .75rem; align-items: stretch; flex-wrap: wrap; }
+  .file-label {
+    flex: 1 1 240px; display: flex; align-items: center; gap: .6rem; cursor: pointer;
+    border: 2px dashed var(--box-border); border-radius: var(--radius-sm);
+    padding: .6rem .9rem; color: var(--text-muted); transition: border-color var(--transition);
+    overflow: hidden;
+  }
+  .file-label:hover { border-color: var(--primary); }
+  .file-label.has-file { border-style: solid; color: var(--text); }
+  .file-label input[type=file] { display: none; }
+  .file-label .fn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-label .pick { color: var(--primary); font-weight: 700; flex: none; }
+
+  .loading { color: var(--text-muted); font-size: .9rem; }
+  .spin { display:inline-block; width:14px; height:14px; border:2px solid var(--box-border);
+          border-top-color: var(--primary); border-radius:50%; animation: spin .8s linear infinite; vertical-align:-2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---- evcc-style flow/progress bar (mimics .site-progress) ---- */
+  .site-progress {
+    position: relative; height: 2.5rem; border-radius: 10px;
+    display: flex; overflow: hidden; background: var(--box-border);
+    margin-bottom: 1.1rem;
+  }
+  .bar-fill {
+    width: 0; height: 100%; background: var(--evcc-dark-green);
+    transition: width 500ms linear, background-color 250ms;
+  }
+  .bar-fill.error { background: var(--danger); }
+  .bar-label {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 0 .8rem; font-weight: 700; font-size: .95rem; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  }
+  /* dark text reads on the bright-green fill, like evcc's segment text */
+  .site-progress.filled .bar-label { color: #28293e; }
+
+  /* ---- progress log ---- */
+  .log { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .85rem; }
+  .log-line { display: flex; gap: .55rem; padding: .2rem 0; align-items: flex-start; }
+  .log-line .ic { flex: none; width: 1.1rem; text-align: center; }
+  .log-line.ok .ic { color: var(--primary); }
+  .log-line.error { color: var(--danger); }
+  .log-line.error .ic { color: var(--danger); }
+  .log-line .hint { color: var(--text-muted); display:block; }
+
+  /* ---- modal ---- */
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.4); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 50;
+  }
+  .backdrop.open { display: flex; }
+  .modal { background: var(--box); border-radius: var(--radius); padding: 1.5rem; max-width: 460px; width: 100%; box-shadow: var(--shadow); }
+  .modal h3 { margin: 0 0 .75rem; }
+  .modal p { color: var(--text-muted); margin: 0 0 1.25rem; }
+  .modal .btn-row { justify-content: flex-end; }
+  .backup-gate { margin: 0 0 1.25rem; }
+  .backup-gate .btn.full { width: 100%; }
+  .gate-ok { margin-top: .6rem; display: flex; align-items: center; gap: .45rem; color: var(--primary); font-size: .9rem; font-weight: 700; }
+  .gate-ok .check {
+    width: 1.2rem; height: 1.2rem; flex: none; border-radius: 50%; background: var(--primary); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center; font-size: .75rem;
+  }
+  .btn.ghost { background: transparent; color: var(--text); border-color: var(--box-border); }
+  .btn.ghost:hover:not(:disabled) { border-color: var(--text-muted); background: transparent; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">UPDATER</div>
+    <button class="theme-toggle" id="themeBtn" title="Toggle dark mode" aria-label="Toggle dark mode">
+      <svg class="ico-moon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <svg class="ico-sun" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></g></svg>
+    </button>
+  </header>
+
+  <!-- ===== current version + update suggestion ===== -->
+  <div class="card" id="statusCard">
+    <h2>Installed version</h2>
+    <div id="statusBody"><span class="loading"><span class="spin"></span> Checking what's installed…</span></div>
+    <div id="updateAvail"></div>
+    <div class="backup-row" id="backupRow">
+      <span class="muted">Save a copy of the binary, database and config before updating.</span>
+      <button class="btn ghost" id="backupBtn">Download backup</button>
+    </div>
+  </div>
+
+  <!-- ===== all releases (collapsed by default) ===== -->
+  <div class="card">
+    <button class="section-toggle" id="allVersionsToggle" aria-expanded="false">
+      <span>Available versions</span>
+      <span class="muted-note" id="allVersionsNote"></span>
+      <span class="chev">▾</span>
+    </button>
+    <div id="releasesWrap" hidden>
+      <p class="muted">Choose any version to reinstall or go back to an older one.</p>
+      <div id="releasesBody"><span class="loading"><span class="spin"></span> Looking up versions on GitHub…</span></div>
+      <div class="btn-row" id="updateBar" style="margin-top:1rem; display:none;">
+        <button class="btn full" id="updateBtn" disabled>Select a version to update</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== custom binary upload ===== -->
+  <div class="card">
+    <h2>Custom binary</h2>
+    <p class="muted" id="uploadHint">Install your own evcc build — a binary or a <code>.tar.gz</code> release. The processor type is checked before anything is installed.</p>
+    <div class="upload-row">
+      <label class="file-label" id="fileLabel">
+        <input type="file" id="fileInput" />
+        <span class="pick">Choose file</span>
+        <span class="fn" id="fileName">No file selected</span>
+      </label>
+      <button class="btn" id="uploadBtn" disabled>Upload &amp; install</button>
+    </div>
+  </div>
+
+  <!-- ===== progress ===== -->
+  <div class="card" id="progressCard" style="display:none;">
+    <h2>Progress</h2>
+    <!-- evcc-style flow bar -->
+    <div class="site-progress" id="progressBar">
+      <div class="bar-fill" id="barFill"></div>
+      <span class="bar-label" id="barLabel"></span>
+    </div>
+    <div id="progressResult"></div>
+    <button class="notes-toggle" id="logToggle" hidden>Show details ▾</button>
+    <div class="log" id="log" hidden></div>
+  </div>
+</div>
+
+<!-- ===== confirm modal ===== -->
+<div class="backdrop" id="backdrop">
+  <div class="modal">
+    <h3 id="confirmTitle">Update evcc?</h3>
+    <p id="confirmText"></p>
+    <p style="font-size:.85rem;">evcc will be stopped for a short moment. The previous binary is also backed up automatically, but please save a full backup (binary, database &amp; config) first.</p>
+    <div class="backup-gate">
+      <button class="btn ghost full" id="modalBackupBtn">⬇ Download backup first</button>
+      <div class="gate-ok" id="gateOk" hidden><span class="check">✓</span> Backup downloaded — you can continue</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn ghost" id="cancelBtn">Cancel</button>
+      <button class="btn" id="confirmBtn" disabled>Yes, continue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// tiny helpers
+// ---------------------------------------------------------------------------
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const esc = (s) => (s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function banner(kind, title, msg, hint) {
+  const b = el("div", "banner " + kind);
+  b.innerHTML = `<span class="title">${esc(title)}</span> ${esc(msg)}` + (hint ? `<span class="hint">👉 ${esc(hint)}</span>` : "");
+  return b;
+}
+
+// ---- minimal markdown renderer for evcc release notes ----
+// Handles ## / ### headings, * / - bullets, **bold**, `code`, strips the
+// leading commit SHA from each bullet, and linkifies (#1234) PR references.
+// Everything is HTML-escaped first, so it's injection-safe.
+const REPO_URL = "https://github.com/evcc-io/evcc";
+function fmtInline(raw) {
+  let t = esc(raw.replace(/^[0-9a-f]{7,40}\s+/i, "")); // drop leading commit hash
+  t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  t = t.replace(/#(\d+)/g, `<a href="${REPO_URL}/pull/$1" target="_blank" rel="noopener">#$1</a>`);
+  return t;
+}
+function renderNotes(md) {
+  const lines = (md || "").replace(/\r/g, "").split("\n");
+  let html = "", inList = false;
+  const closeList = () => { if (inList) { html += "</ul>"; inList = false; } };
+  for (const line of lines) {
+    const s = line.trim();
+    if (!s) { closeList(); continue; }
+    let m;
+    if ((m = s.match(/^(#{1,4})\s+(.*)$/))) {
+      closeList();
+      if (m[2].trim().toLowerCase() === "changelog") continue; // redundant with "What's new"
+      const lvl = Math.min(m[1].length, 4);
+      html += `<div class="nh nh${lvl}">${fmtInline(m[2])}</div>`;
+    } else if ((m = s.match(/^[*-]\s+(.*)$/))) {
+      if (!inList) { html += "<ul class='nl'>"; inList = true; }
+      html += `<li>${fmtInline(m[1])}</li>`;
+    } else {
+      closeList();
+      html += `<p>${fmtInline(s)}</p>`;
+    }
+  }
+  closeList();
+  return html;
+}
+function notesEl(md) {
+  const d = el("div", "notes");
+  d.innerHTML = renderNotes(md);
+  return d;
+}
+
+function relTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), now = new Date(), days = Math.round((now - d) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return days + " days ago";
+  return d.toLocaleDateString();
+}
+
+// version compare: returns 1 if a>b, -1 if a<b, 0 equal. tolerant of "v" and pre-release tags.
+function vcmp(a, b) {
+  const norm = (v) => (v || "").replace(/^v/, "").split(/[.\-+]/).map((x) => (/^\d+$/.test(x) ? parseInt(x, 10) : x));
+  const pa = norm(a), pb = norm(b);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? 0, y = pb[i] ?? 0;
+    if (x === y) continue;
+    if (typeof x === "number" && typeof y === "number") return x > y ? 1 : -1;
+    return String(x) > String(y) ? 1 : -1;
+  }
+  return 0;
+}
+
+// ---------------------------------------------------------------------------
+// theme
+// ---------------------------------------------------------------------------
+(function initTheme() {
+  const root = document.documentElement;
+  const saved = localStorage.getItem("evcc-updater-theme");
+  if (saved === "dark" || saved === "light") root.classList.add(saved);
+  const isDark = () =>
+    root.classList.contains("dark") ||
+    (!root.classList.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches);
+  $("#themeBtn").onclick = () => {
+    const next = isDark() ? "light" : "dark";
+    root.classList.remove("dark", "light");
+    root.classList.add(next);
+    localStorage.setItem("evcc-updater-theme", next);
+  };
+})();
+
+// ---------------------------------------------------------------------------
+// state
+// ---------------------------------------------------------------------------
+let installedVersion = null;
+let selectedTag = null;
+let updating = false;
+let deviceArch = "";
+let allReleases = [];
+
+// friendly name for the release/arch token, used in the upload card
+const ARCH_LABELS = {
+  "linux-amd64": "64-bit Intel/AMD",
+  "linux-arm64": "64-bit ARM",
+  "linux-armv6": "32-bit ARM",
+};
+function archLabel(a) { return ARCH_LABELS[a] || a; }
+
+function updateUploadHint() {
+  const p = $("#uploadHint");
+  if (p && deviceArch) {
+    p.innerHTML = `Install your own evcc build for this device (<strong>${esc(archLabel(deviceArch))}</strong>) — a binary or a <code>.tar.gz</code> release. The processor type is checked before anything is installed.`;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// load installed version
+// ---------------------------------------------------------------------------
+async function loadStatus() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const body = $("#statusBody");
+    body.innerHTML = "";
+    deviceArch = s.arch || "";
+    updateUploadHint();
+    if (s.installed) {
+      installedVersion = s.version;
+      const c = el("div", "current");
+      c.innerHTML = `<span class="num">${esc(s.version)}</span>` + (s.commit ? `<span class="commit">build ${esc(s.commit)}</span>` : "");
+      body.appendChild(c);
+    } else {
+      installedVersion = null;
+      body.appendChild(banner("warn", "evcc isn't installed (or couldn't be read).", s.error || "", s.hint));
+    }
+    renderSuggestion(); // refresh the "update available / up to date" line
+  } catch (e) {
+    $("#statusBody").innerHTML = "";
+    $("#statusBody").appendChild(banner("error", "Couldn't talk to the updater service.", "The page may have lost its connection.", "Reload the page to try again."));
+  }
+}
+
+// ---------------------------------------------------------------------------
+// load releases
+// ---------------------------------------------------------------------------
+async function loadReleases() {
+  const body = $("#releasesBody");
+  try {
+    const data = await (await fetch("/api/releases")).json();
+    body.innerHTML = "";
+    if (data.error) {
+      body.appendChild(banner("error", "Couldn't load the list of versions.", data.error, data.hint));
+      return;
+    }
+    const rels = data.releases || [];
+    if (!rels.length) {
+      body.appendChild(banner("warn", "No versions found.", "GitHub didn't return any evcc releases.", "Try again later."));
+      return;
+    }
+    allReleases = rels;
+    rels.forEach((r) => body.appendChild(renderRelease(r)));
+    $("#updateBar").style.display = "flex";
+    $("#allVersionsNote").textContent = `${rels.length} releases`;
+    renderSuggestion();
+  } catch (e) {
+    body.innerHTML = "";
+    body.appendChild(banner("error", "Couldn't load the list of versions.", "The updater service didn't answer.", "Reload the page to try again."));
+  }
+}
+
+// the newest stable release that is newer than what's installed and has a
+// matching download for this device — or null if already current.
+function recommendedUpdate() {
+  let best = null;
+  for (const r of allReleases) {
+    if (r.prerelease || r.assetMissing) continue;
+    if (installedVersion && vcmp(r.tag, installedVersion) <= 0) continue;
+    if (!best || vcmp(r.tag, best.tag) > 0) best = r;
+  }
+  return best;
+}
+
+// render the update suggestion inside the installed-version card
+function renderSuggestion() {
+  const host = $("#updateAvail");
+  if (!host || !allReleases.length) return;
+  host.innerHTML = "";
+  const best = recommendedUpdate();
+
+  if (!best) {
+    if (installedVersion) {
+      const ok = el("div", "uptodate");
+      ok.innerHTML = `<span class="check">✓</span> You're on the latest version.`;
+      host.appendChild(ok);
+    }
+    return;
+  }
+
+  const fresh = !installedVersion; // not installed at all
+  const wrap = el("div", "update-suggest");
+  const txt = el("div", "ua-text");
+  txt.innerHTML = fresh
+    ? `<span class="ua-label">Recommended</span><span class="ua-ver">${esc(best.tag)}</span>`
+    : `<span class="ua-label">Update available</span><span class="ua-ver">${esc(installedVersion)}<span class="arrow">→</span>${esc(best.tag)}</span>`;
+  const btn = el("button", "btn");
+  btn.textContent = (fresh ? "Install " : "Update to ") + best.tag;
+  btn.onclick = () => {
+    selectedTag = best.tag;
+    openConfirm(fresh ? "Install evcc?" : "Update evcc?",
+      `evcc will be ${fresh ? "installed as" : "updated to"} version ${best.tag}.`, runUpdate);
+  };
+  wrap.appendChild(txt);
+  wrap.appendChild(btn);
+  host.appendChild(wrap);
+
+  if (best.notes && best.notes.trim()) {
+    const toggle = el("button", "notes-toggle", "Show what's new ▾");
+    const notes = notesEl(best.notes);
+    toggle.onclick = () => {
+      notes.classList.toggle("open");
+      toggle.textContent = notes.classList.contains("open") ? "Hide details ▴" : "Show what's new ▾";
+    };
+    host.appendChild(toggle);
+    host.appendChild(notes);
+  }
+}
+
+function renderRelease(r) {
+  const isCurrent = installedVersion && vcmp(r.tag, installedVersion) === 0;
+  const isNewer = installedVersion && vcmp(r.tag, installedVersion) > 0;
+  const disabled = r.assetMissing;
+
+  const card = el("div", "release" + (disabled ? " disabled" : ""));
+  const head = el("div", "release-head");
+  head.appendChild(el("span", "release-tag", esc(r.tag)));
+  if (isCurrent) head.appendChild(el("span", "badge current", "Installed"));
+  else if (isNewer) head.appendChild(el("span", "badge newer", "Newer"));
+  if (r.prerelease) head.appendChild(el("span", "badge pre", "Pre-release"));
+  if (disabled) head.appendChild(el("span", "badge na", "Not for this device"));
+  head.appendChild(el("span", "release-date", relTime(r.publishedAt)));
+  card.appendChild(head);
+
+  if (r.notes && r.notes.trim()) {
+    const toggle = el("button", "notes-toggle", "Show what's new ▾");
+    const notes = notesEl(r.notes);
+    toggle.onclick = (ev) => {
+      ev.stopPropagation();
+      notes.classList.toggle("open");
+      toggle.textContent = notes.classList.contains("open") ? "Hide details ▴" : "Show what's new ▾";
+    };
+    card.appendChild(toggle);
+    card.appendChild(notes);
+  }
+
+  if (!disabled) {
+    card.onclick = () => selectRelease(r, card);
+  }
+  card.dataset.tag = r.tag;
+  return card;
+}
+
+function selectRelease(r, card) {
+  if (updating) return;
+  selectedTag = r.tag;
+  document.querySelectorAll(".release").forEach((c) => c.classList.remove("selected"));
+  card.classList.add("selected");
+  const btn = $("#updateBtn");
+  btn.disabled = false;
+  const cmp = installedVersion ? vcmp(r.tag, installedVersion) : 1;
+  btn.textContent = cmp === 0 ? `Reinstall ${r.tag}`
+    : cmp < 0 ? `Downgrade to ${r.tag}`
+    : `Update to ${r.tag}`;
+}
+
+// ---------------------------------------------------------------------------
+// confirm + run update
+// ---------------------------------------------------------------------------
+// ---- backup download (also gates the confirm dialog) ----
+let backupDownloaded = false;
+
+function downloadBackup() {
+  const a = document.createElement("a");
+  a.href = "/api/backup";
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  backupDownloaded = true;
+  refreshGate();
+  // brief feedback on the status-card button
+  const b = $("#backupBtn"), t = "Download backup";
+  b.textContent = "Preparing backup…";
+  setTimeout(() => { b.textContent = t; }, 2500);
+}
+// confirm is only allowed once a backup has been downloaded this round
+function refreshGate() {
+  $("#confirmBtn").disabled = !backupDownloaded;
+  $("#gateOk").hidden = !backupDownloaded;
+  $("#modalBackupBtn").textContent = backupDownloaded ? "⬇ Download backup again" : "⬇ Download backup first";
+}
+$("#backupBtn").onclick = downloadBackup;
+$("#modalBackupBtn").onclick = downloadBackup;
+
+// generic confirm dialog: stores the callback to run on "Yes, continue"
+let confirmCallback = null;
+function openConfirm(title, text, cb) {
+  $("#confirmTitle").textContent = title;
+  $("#confirmText").textContent = text;
+  confirmCallback = cb;
+  refreshGate(); // require a backup before "Yes, continue" is enabled
+  $("#backdrop").classList.add("open");
+}
+function closeConfirm() { $("#backdrop").classList.remove("open"); confirmCallback = null; }
+$("#cancelBtn").onclick = closeConfirm;
+$("#backdrop").onclick = (e) => { if (e.target === $("#backdrop")) closeConfirm(); };
+$("#confirmBtn").onclick = () => { const cb = confirmCallback; closeConfirm(); if (cb) cb(); };
+
+$("#updateBtn").onclick = () => {
+  if (!selectedTag) return;
+  const same = installedVersion && vcmp(selectedTag, installedVersion) === 0;
+  const down = installedVersion && vcmp(selectedTag, installedVersion) < 0;
+  let title = "Update evcc?", msg = `evcc will be changed to version ${selectedTag}.`;
+  if (same) { title = "Reinstall evcc?"; msg = `evcc version ${selectedTag} will be reinstalled.`; }
+  else if (down) { title = "Downgrade evcc?"; msg = `This will move evcc back to the older version ${selectedTag}.`; }
+  openConfirm(title, msg, runUpdate);
+};
+
+// ---- custom binary upload ----
+$("#fileInput").onchange = () => {
+  const f = $("#fileInput").files[0];
+  $("#fileName").textContent = f ? f.name : "No file selected";
+  $("#fileLabel").classList.toggle("has-file", !!f);
+  $("#uploadBtn").disabled = !f || updating;
+};
+$("#uploadBtn").onclick = () => {
+  const f = $("#fileInput").files[0];
+  if (!f) return;
+  openConfirm("Install this binary?",
+    `evcc will be replaced with the uploaded file “${f.name}”.`, uploadBinary);
+};
+
+const ICONS = { info: "•", ok: "✓", error: "✕", done: "✓" };
+
+// rough percentage for each step id, so the evcc-style bar fills as we go.
+// Covers both the GitHub-update flow and the upload flow.
+const STEP_PCT = {
+  lookup: 8, upload: 12, download: 32, verify: 46, extract: 56, check: 58,
+  stop: 68, backup: 80, install: 90, start: 97, rollback: 100, done: 100, finished: 100,
+};
+
+function resetBar() {
+  $("#barFill").style.width = "0";
+  $("#barFill").classList.remove("error");
+  $("#progressBar").classList.remove("filled");
+  $("#barLabel").textContent = "Starting…";
+}
+
+function updateBar(ev) {
+  const pct = STEP_PCT[ev.step];
+  const fill = $("#barFill");
+  if (pct != null) {
+    fill.style.width = pct + "%";
+    $("#progressBar").classList.toggle("filled", pct >= 50 && ev.level !== "error");
+  }
+  if (ev.level === "done") $("#barLabel").textContent = "Done!";
+  else if (ev.msg) $("#barLabel").textContent = ev.msg;
+  if (ev.level === "error") {
+    fill.classList.add("error");
+    $("#progressBar").classList.remove("filled");
+  }
+}
+
+function logLine(ev) {
+  const log = $("#log");
+  // replace the last "info" line if this is its resolution? keep it simple: append.
+  const line = el("div", "log-line " + (ev.level || "info"));
+  const ic = el("span", "ic", ICONS[ev.level] || "•");
+  const txt = el("span", null, esc(ev.msg) + (ev.hint ? `<span class="hint">👉 ${esc(ev.hint)}</span>` : ""));
+  line.appendChild(ic);
+  line.appendChild(txt);
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+// read a streamed ndjson progress response, logging each event.
+// returns true on success, false if any error event (or transport failure) occurred.
+async function streamProgress(resp) {
+  let failed = false;
+  if (!resp.ok || !resp.body) {
+    const j = await resp.json().catch(() => ({}));
+    logLine({ level: "error", msg: j.error || "The action couldn't be started.", hint: j.hint || "Please try again." });
+    return false;
+  }
+  const reader = resp.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let nl;
+    while ((nl = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      const ev = JSON.parse(line);
+      if (ev.level === "error") failed = true;
+      updateBar(ev);
+      if (ev.level === "done") continue;
+      logLine(ev);
+    }
+  }
+  return !failed;
+}
+
+function beginProgress() {
+  updating = true;
+  $("#updateBtn").disabled = true;
+  $("#uploadBtn").disabled = true;
+  $("#progressCard").style.display = "block";
+  $("#log").innerHTML = "";
+  $("#progressResult").innerHTML = "";
+  $("#logToggle").hidden = false;
+  setLog(false); // details collapsed by default
+  resetBar();
+  // collapse the versions list and lock all other controls for the duration
+  $("#allVersionsToggle").setAttribute("aria-expanded", "false");
+  $("#releasesWrap").hidden = true;
+  document.body.classList.add("busy");
+}
+
+// show/hide the detailed step log
+function setLog(open) {
+  $("#log").hidden = !open;
+  $("#logToggle").textContent = open ? "Hide details ▴" : "Show details ▾";
+}
+$("#logToggle").onclick = () => setLog($("#log").hidden);
+
+async function runUpdate() {
+  if (!selectedTag || updating) return;
+  beginProgress();
+  $("#updateBtn").innerHTML = '<span class="spin"></span> Updating…';
+  let ok = false;
+  try {
+    const resp = await fetch("/api/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tag: selectedTag }),
+    });
+    ok = await streamProgress(resp);
+  } catch (e) {
+    logLine({ level: "error", msg: "The connection to the updater was lost.", hint: "Reload the page to see the current version." });
+  }
+  updating = false;
+  if (ok) {
+    $("#progressResult").appendChild(banner("ok", "All done!", "evcc has been updated and restarted.", ""));
+    $("#updateBtn").textContent = "Update finished";
+    backupDownloaded = false; // require a fresh backup before the next change
+  } else {
+    $("#progressResult").appendChild(banner("warn", "The update did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below and try again."));
+    setLog(true); // auto-open the log so the error is visible
+    $("#updateBtn").disabled = false;
+    $("#updateBtn").textContent = "Try again";
+  }
+  $("#uploadBtn").disabled = !$("#fileInput").files[0];
+  document.body.classList.remove("busy");
+  await loadStatus();
+}
+
+async function uploadBinary() {
+  const f = $("#fileInput").files[0];
+  if (!f || updating) return;
+  beginProgress();
+  $("#uploadBtn").innerHTML = '<span class="spin"></span> Installing…';
+  let ok = false;
+  try {
+    const fd = new FormData();
+    fd.append("file", f);
+    const resp = await fetch("/api/upload", { method: "POST", body: fd });
+    ok = await streamProgress(resp);
+  } catch (e) {
+    logLine({ level: "error", msg: "The upload connection was lost.", hint: "Reload the page to see the current version." });
+  }
+  updating = false;
+  $("#uploadBtn").disabled = false;
+  if (ok) {
+    $("#progressResult").appendChild(banner("ok", "All done!", "evcc is now running your uploaded binary, restarted.", ""));
+    $("#uploadBtn").textContent = "Upload & install";
+    backupDownloaded = false; // require a fresh backup before the next change
+  } else {
+    $("#progressResult").appendChild(banner("warn", "The install did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below and try again."));
+    setLog(true); // auto-open the log so the error is visible
+    $("#uploadBtn").textContent = "Try again";
+  }
+  document.body.classList.remove("busy");
+  await loadStatus();
+}
+
+// ---------------------------------------------------------------------------
+// go
+// ---------------------------------------------------------------------------
+// collapsible "All versions" section
+$("#allVersionsToggle").onclick = () => {
+  const t = $("#allVersionsToggle");
+  const open = t.getAttribute("aria-expanded") === "true";
+  t.setAttribute("aria-expanded", open ? "false" : "true");
+  $("#releasesWrap").hidden = open;
+};
+
+(async function () {
+  await loadStatus();
+  await loadReleases();
+})();
+</script>
+</body>
+</html>
