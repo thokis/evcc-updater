@@ -102,6 +102,9 @@
     margin: 0 0 1rem; font-size: 1rem; font-weight: 700;
     text-transform: uppercase; letter-spacing: .03em; color: var(--text-muted);
   }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+  .card-head h2 { margin: 0; }
+  .btn.sm { padding: .4rem .85rem; font-size: .85rem; border-width: 1px; }
 
   /* ---- current version ---- */
   .current { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
@@ -307,13 +310,12 @@
 
   <!-- ===== current version + update suggestion ===== -->
   <div class="card" id="statusCard">
-    <h2>Installed version</h2>
+    <div class="card-head">
+      <h2>Installed version</h2>
+      <button class="btn ghost sm" id="backupBtn" title="Download a backup of the binary, database and config">Download backup</button>
+    </div>
     <div id="statusBody"><span class="loading"><span class="spin"></span> Checking what's installed…</span></div>
     <div id="updateAvail"></div>
-    <div class="backup-row" id="backupRow">
-      <span class="muted">Save a copy of the binary, database and config before updating.</span>
-      <button class="btn ghost" id="backupBtn">Download backup</button>
-    </div>
   </div>
 
   <!-- ===== all releases (collapsed by default) ===== -->
