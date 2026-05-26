@@ -74,6 +74,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* authoritative: never let display rules override it */
   body {
     margin: 0; font-family: var(--font); font-size: 14px; line-height: 1.5;
     background: var(--bg); color: var(--text);
@@ -305,9 +306,19 @@
   /* ---- modal ---- */
   .backdrop {
     position: fixed; inset: 0; background: rgba(0,0,0,.4); backdrop-filter: blur(8px);
-    display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 50;
+    display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 2100;
   }
   .backdrop.open { display: flex; }
+  /* locked operation modal — sits above everything incl. the nav, no dismiss */
+  .op-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 1rem; z-index: 2200;
+  }
+  .op-backdrop.open { display: flex; }
+  .op-dialog { background: var(--box); border-radius: var(--radius); padding: 1.5rem; max-width: 480px; width: 100%; box-shadow: var(--shadow); }
+  .op-dialog h3 { margin: 0 0 1rem; }
+  .op-wait { font-size: .82rem; margin: 1rem 0 0; }
+  .op-actions { justify-content: flex-end; margin-top: 1rem; }
   .modal { background: var(--box); border-radius: var(--radius); padding: 1.5rem; max-width: 460px; width: 100%; box-shadow: var(--shadow); }
   .modal h3 { margin: 0 0 .75rem; }
   .modal p { color: var(--text-muted); margin: 0 0 1.25rem; }
@@ -335,9 +346,10 @@
     .bottom-tab-bar { background: color-mix(in srgb, var(--tab-bg) 60%, transparent); backdrop-filter: blur(20px); }
   }
   .bottom-tab-bar .tabs { width: 100%; margin: 0 auto; display: flex; align-items: stretch; }
+  /* mobile-first: icon over label (column); icon beside label at md+ — matches evcc */
   .tab-item {
     flex: 1 1 0; min-width: 0; position: relative; cursor: pointer;
-    display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .4rem;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
     height: calc(3rem + max(.4rem, env(safe-area-inset-bottom, 0px)));
     padding: .3rem .25rem max(.4rem, env(safe-area-inset-bottom, 0px));
     background: none; border: 0; font-family: inherit; color: var(--tab-color);
@@ -351,9 +363,11 @@
   }
   .tab-item.active::before { background: var(--tab-active); }
   .tab-item svg { width: 20px; height: 20px; display: block; flex: none; stroke-width: 2.5; }
-  .tab-label { font-size: 13px; font-weight: normal; line-height: 1; }
-  /* very narrow screens: stack icon over label so labels don't truncate */
-  @media (max-width: 379px) { .tab-item { flex-direction: column; gap: .1rem; } .tab-label { font-size: 10px; } }
+  .tab-label { font-size: 10px; font-weight: normal; line-height: 1.1; }
+  @media (min-width: 768px) {
+    .tab-item { flex-direction: row; gap: .4rem; }
+    .tab-label { font-size: 13px; }
+  }
   .tab-badge { position: absolute; top: 3px; right: 24%; width: 9px; height: 9px; border-radius: 50%; background: var(--evcc-yellow); }
   body.busy .tab-item { pointer-events: none; opacity: .55; }
 
@@ -462,45 +476,24 @@
       <div id="systemInfo"><span class="loading"><span class="spin"></span> Loading…</span></div>
     </div>
     <div class="card">
-      <h2>evcc service</h2>
-      <p class="muted">Control the evcc service on this device.</p>
+      <div class="card-head">
+        <h2>evcc service</h2>
+      </div>
+      <p class="muted">If evcc is misbehaving, restarting it often helps.</p>
       <div class="btn-row" id="serviceRow">
         <button class="btn" id="svcRestart">Restart evcc</button>
-        <button class="btn ghost" id="svcStop">Stop</button>
-        <button class="btn ghost" id="svcStart">Start</button>
       </div>
       <div id="serviceResult"></div>
     </div>
-  </section>
-
-  <!-- ===================== LOGS ===================== -->
-  <section class="view" id="view-logs" hidden>
     <div class="card">
       <div class="card-head">
-        <h2>evcc logs</h2>
-        <div class="bk-actions">
-          <a class="btn ghost sm" id="logsDownload" href="/api/logs/download" download>Download all</a>
-          <button class="btn ghost sm" id="logsRefresh">Refresh</button>
-        </div>
+        <h2>Logs</h2>
+        <a class="btn ghost sm" id="logsDownload" href="/api/logs/download" download>Download all</a>
       </div>
-      <p class="muted">Latest lines below. <strong>Download all</strong> exports the complete journal as a <code>.txt.gz</code> — enable persistent logging on the device to keep the full history across reboots.</p>
-      <pre class="logbox" id="logBox">Loading…</pre>
+      <p class="muted">Export the complete evcc journal as a <code>.txt.gz</code> for support/diagnostics. Enable persistent logging on the device to keep the full history across reboots.</p>
     </div>
   </section>
 
-  <!-- ===================== PROGRESS (shown during/after an operation) ===================== -->
-  <section class="view" id="view-progress" hidden>
-    <div class="card">
-      <h2>Progress</h2>
-      <div class="site-progress" id="progressBar">
-        <div class="bar-fill" id="barFill"></div>
-        <span class="bar-label" id="barLabel"></span>
-      </div>
-      <div id="progressResult"></div>
-      <button class="notes-toggle" id="logToggle" hidden>Show details ▾</button>
-      <div class="log" id="log" hidden></div>
-    </div>
-  </section>
 </div>
 
 <!-- ===================== bottom tab bar ===================== -->
@@ -522,10 +515,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
       <span class="tab-label">System</span>
     </button>
-    <button class="tab-item" data-view="logs" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-      <span class="tab-label">Logs</span>
-    </button>
   </div>
 </nav>
 
@@ -543,6 +532,22 @@
       <button class="btn ghost" id="cancelBtn">Cancel</button>
       <button class="btn" id="confirmBtn" disabled>Yes, continue</button>
     </div>
+  </div>
+</div>
+
+<!-- ===== locked operation modal (non-dismissable; survives page refresh) ===== -->
+<div class="op-backdrop" id="opModal" hidden>
+  <div class="op-dialog">
+    <h3 id="opTitle">Working…</h3>
+    <div class="site-progress" id="progressBar">
+      <div class="bar-fill" id="barFill"></div>
+      <span class="bar-label" id="barLabel"></span>
+    </div>
+    <div id="progressResult"></div>
+    <button class="notes-toggle" id="logToggle" hidden>Show details ▾</button>
+    <div class="log" id="log" hidden></div>
+    <p class="muted op-wait" id="opWait">Please keep this device powered. You can safely leave this page — the update continues and you'll see it again here.</p>
+    <div class="btn-row op-actions" id="opActions" hidden><button class="btn" id="opClose">Close</button></div>
   </div>
 </div>
 
@@ -940,53 +945,6 @@ function logLine(ev) {
   log.scrollTop = log.scrollHeight;
 }
 
-// read a streamed ndjson progress response, logging each event.
-// returns true on success, false if any error event (or transport failure) occurred.
-async function streamProgress(resp) {
-  let failed = false;
-  if (!resp.ok || !resp.body) {
-    const j = await resp.json().catch(() => ({}));
-    logLine({ level: "error", msg: j.error || "The action couldn't be started.", hint: j.hint || "Please try again." });
-    return false;
-  }
-  const reader = resp.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    let nl;
-    while ((nl = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (!line) continue;
-      const ev = JSON.parse(line);
-      if (ev.level === "error") failed = true;
-      updateBar(ev);
-      if (ev.level === "done") continue;
-      logLine(ev);
-    }
-  }
-  return !failed;
-}
-
-function beginProgress() {
-  updating = true;
-  $("#updateBtn").disabled = true;
-  $("#uploadBtn").disabled = true;
-  showView("progress"); // dedicated progress view (works from any tab)
-  $("#log").innerHTML = "";
-  $("#progressResult").innerHTML = "";
-  $("#logToggle").hidden = false;
-  setLog(false); // details collapsed by default
-  resetBar();
-  // collapse the versions list and lock all other controls for the duration
-  $("#allVersionsToggle").setAttribute("aria-expanded", "false");
-  $("#releasesWrap").hidden = true;
-  document.body.classList.add("busy");
-}
-
 // show/hide the detailed step log
 function setLog(open) {
   $("#log").hidden = !open;
@@ -994,64 +952,123 @@ function setLog(open) {
 }
 $("#logToggle").onclick = () => setLog($("#log").hidden);
 
-async function runUpdate() {
-  if (!selectedTag || updating) return;
-  beginProgress();
-  $("#updateBtn").innerHTML = '<span class="spin"></span> Updating…';
-  let ok = false;
-  try {
-    const resp = await fetch("/api/update", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tag: selectedTag }),
-    });
-    ok = await streamProgress(resp);
-  } catch (e) {
-    logLine({ level: "error", msg: "The connection to the updater was lost.", hint: "Reload the page to see the current version." });
-  }
-  updating = false;
-  if (ok) {
-    $("#progressResult").appendChild(banner("ok", "All done!", "evcc has been updated and restarted.", ""));
-    $("#updateBtn").textContent = "Update finished";
-    backupDownloaded = false; // require a fresh backup before the next change
-  } else {
-    $("#progressResult").appendChild(banner("warn", "The update did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below and try again."));
-    setLog(true); // auto-open the log so the error is visible
-    $("#updateBtn").disabled = false;
-    $("#updateBtn").textContent = "Try again";
-  }
-  $("#uploadBtn").disabled = !$("#fileInput").files[0];
-  document.body.classList.remove("busy");
-  await loadStatus();
+// ---------------------------------------------------------------------------
+// locked operation modal + polling (the operation runs server-side, so this
+// survives a page refresh: on reload we re-open the modal and resume)
+// ---------------------------------------------------------------------------
+let pollTimer = null, renderedOpId = null, renderedCount = 0, lastOpId = null, opKind = "";
+
+function titleFor(kind) {
+  return kind === "upload" ? "Installing uploaded binary…"
+    : kind === "restore" ? "Restoring evcc…"
+    : "Updating evcc…";
+}
+function successMsgFor(kind) {
+  return kind === "upload" ? "evcc is now running your uploaded binary."
+    : kind === "restore" ? "evcc has been restored and restarted."
+    : "evcc has been updated and restarted.";
 }
 
-async function uploadBinary() {
-  const f = $("#fileInput").files[0];
-  if (!f || updating) return;
-  beginProgress();
-  $("#uploadBtn").innerHTML = '<span class="spin"></span> Installing…';
-  let ok = false;
-  try {
-    const fd = new FormData();
-    fd.append("file", f);
-    const resp = await fetch("/api/upload", { method: "POST", body: fd });
-    ok = await streamProgress(resp);
-  } catch (e) {
-    logLine({ level: "error", msg: "The upload connection was lost.", hint: "Reload the page to see the current version." });
-  }
+function openOpModal(title) {
+  updating = true;
+  opKind = "";
+  $("#opTitle").textContent = title;
+  $("#progressResult").innerHTML = "";
+  $("#log").innerHTML = "";
+  $("#logToggle").hidden = false;
+  setLog(false);
+  resetBar();
+  $("#opActions").hidden = true;
+  $("#opWait").hidden = false;
+  renderedOpId = null; renderedCount = 0;
+  $("#opModal").hidden = false;
+  $("#opModal").classList.add("open");
+  document.body.classList.add("modal-open");
+}
+function finishOpModal(success) {
   updating = false;
-  $("#uploadBtn").disabled = false;
-  if (ok) {
-    $("#progressResult").appendChild(banner("ok", "All done!", "evcc is now running your uploaded binary, restarted.", ""));
-    $("#uploadBtn").textContent = "Upload & install";
+  stopPolling();
+  $("#opWait").hidden = true;
+  $("#opActions").hidden = false;
+  $("#progressResult").innerHTML = "";
+  if (success) {
+    $("#progressResult").appendChild(banner("ok", "All done!", successMsgFor(opKind), ""));
     backupDownloaded = false; // require a fresh backup before the next change
   } else {
-    $("#progressResult").appendChild(banner("warn", "The install did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below and try again."));
-    setLog(true); // auto-open the log so the error is visible
-    $("#uploadBtn").textContent = "Try again";
+    $("#progressResult").appendChild(banner("warn", "It didn't complete.", "Don't worry — the previous version was kept and put back.", "See the details below."));
+    setLog(true);
   }
-  document.body.classList.remove("busy");
-  await loadStatus();
+}
+function opError(msg, hint) { logLine({ level: "error", msg, hint }); finishOpModal(false); }
+$("#opClose").onclick = () => {
+  $("#opModal").classList.remove("open");
+  $("#opModal").hidden = true;
+  document.body.classList.remove("modal-open");
+  if (lastOpId) localStorage.setItem("evcc-updater-acked", lastOpId);
+  showView(currentTab());
+  loadStatus();
+};
+
+function renderOp(snap) {
+  if (!snap || !snap.id) return;
+  lastOpId = snap.id; opKind = snap.kind || opKind;
+  if (snap.id !== renderedOpId) { renderedOpId = snap.id; renderedCount = 0; $("#log").innerHTML = ""; resetBar(); }
+  const evs = snap.events || [];
+  for (let i = renderedCount; i < evs.length; i++) {
+    const ev = evs[i];
+    updateBar(ev);
+    if (ev.level !== "done") logLine(ev);
+  }
+  renderedCount = evs.length;
+  if (snap.done && !snap.active) finishOpModal(!snap.failed);
+}
+
+function stopPolling() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+function startPolling() { stopPolling(); pollTimer = setInterval(pollOnce, 500); pollOnce(); }
+async function pollOnce() {
+  try { renderOp(await (await fetch("/api/operation")).json()); }
+  catch (e) { /* transient — keep polling */ }
+}
+
+// open the modal, POST to start the job, then follow it by polling
+async function startOp(title, doFetch) {
+  openOpModal(title);
+  try {
+    const resp = await doFetch();
+    const j = await resp.json().catch(() => ({}));
+    if (!resp.ok || j.error) { opError(j.error || "Couldn't start the operation.", j.hint || "Please try again."); return; }
+  } catch (e) {
+    opError("The updater didn't respond.", "Check the connection and try again.");
+    return;
+  }
+  startPolling();
+}
+
+// on page load: if an operation is running (or just finished and unacknowledged), show the modal
+async function resumeOperation() {
+  try {
+    const snap = await (await fetch("/api/operation")).json();
+    if (!snap || !snap.id) return;
+    if (snap.active) { openOpModal(titleFor(snap.kind)); startPolling(); }
+    else if (snap.done && snap.id !== localStorage.getItem("evcc-updater-acked")) {
+      openOpModal(titleFor(snap.kind));
+      renderOp(snap); // replays events and finishes the modal with the result
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function runUpdate() {
+  if (!selectedTag) return;
+  startOp("Updating evcc…", () => fetch("/api/update", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ tag: selectedTag }),
+  }));
+}
+function uploadBinary() {
+  const f = $("#fileInput").files[0];
+  if (!f) return;
+  const fd = new FormData(); fd.append("file", f);
+  startOp("Installing uploaded binary…", () => fetch("/api/upload", { method: "POST", body: fd }));
 }
 
 // collapsible "All versions" section
@@ -1063,22 +1080,24 @@ $("#allVersionsToggle").onclick = () => {
 };
 
 // ---------------------------------------------------------------------------
-// tab navigation
+// tab navigation (hash-based, so the URL reflects the tab and survives refresh)
 // ---------------------------------------------------------------------------
+const TABS = ["update", "upload", "backups", "system"];
+function currentTab() {
+  const h = location.hash.replace(/^#\/?/, "");
+  return TABS.includes(h) ? h : "update";
+}
 function showView(name) {
+  if (!TABS.includes(name)) name = "update";
   document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== "view-" + name; });
   document.querySelectorAll(".tab-item").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+  if (name === "backups") loadBackups();
+  else if (name === "system") loadSystem();
   window.scrollTo(0, 0);
 }
+window.addEventListener("hashchange", () => { if (!updating) showView(currentTab()); });
 document.querySelectorAll(".tab-item").forEach((tab) => {
-  tab.onclick = () => {
-    if (updating) return; // locked during an operation
-    const v = tab.dataset.view;
-    showView(v);
-    if (v === "backups") loadBackups();
-    else if (v === "system") loadSystem();
-    else if (v === "logs") loadLogs();
-  };
+  tab.onclick = () => { if (updating) return; location.hash = "#/" + tab.dataset.view; };
 });
 
 // ---------------------------------------------------------------------------
@@ -1127,24 +1146,11 @@ function renderBackup(b) {
   row.appendChild(actions);
   return row;
 }
-async function runRestore(name) {
-  if (updating) return;
-  beginProgress();
-  let ok = false;
-  try {
-    const resp = await fetch("/api/restore", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    });
-    ok = await streamProgress(resp);
-  } catch (e) {
-    logLine({ level: "error", msg: "The connection to the updater was lost.", hint: "Reload the page to see the current version." });
-  }
-  updating = false;
-  if (ok) $("#progressResult").appendChild(banner("ok", "All done!", "evcc has been restored and restarted.", ""));
-  else { $("#progressResult").appendChild(banner("warn", "The restore did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below.")); setLog(true); }
-  document.body.classList.remove("busy");
-  await loadStatus();
+function runRestore(name) {
+  startOp("Restoring evcc…", () => fetch("/api/restore", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1199,31 +1205,15 @@ async function runService(action) {
 }
 $("#sysRefresh").onclick = loadSystem;
 $("#svcRestart").onclick = () => serviceAction("restart", "Restart");
-$("#svcStop").onclick = () => serviceAction("stop", "Stop");
-$("#svcStart").onclick = () => serviceAction("start", "Start");
-
-// ---------------------------------------------------------------------------
-// Logs tab
-// ---------------------------------------------------------------------------
-async function loadLogs() {
-  const box = $("#logBox");
-  box.textContent = "Loading…";
-  try {
-    const r = await (await fetch("/api/logs")).json();
-    box.textContent = r.error ? (r.error + "\n" + (r.hint || "")) : (r.logs || "(no log output)");
-    box.scrollTop = box.scrollHeight;
-  } catch (e) {
-    box.textContent = "Couldn't reach the updater service.";
-  }
-}
-$("#logsRefresh").onclick = loadLogs;
 
 // ---------------------------------------------------------------------------
 // go
 // ---------------------------------------------------------------------------
 (async function () {
+  showView(currentTab());      // honor the URL hash on load
   await loadStatus();
   await loadReleases();
+  await resumeOperation();     // re-open the locked modal if an operation is in progress
 })();
 </script>
 </body>

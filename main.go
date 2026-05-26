@@ -35,6 +35,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -116,6 +117,7 @@ func main() {
 	mux.HandleFunc("/api/releases", handleReleases)
 	mux.HandleFunc("/api/update", handleUpdate)
 	mux.HandleFunc("/api/upload", handleUpload)
+	mux.HandleFunc("/api/operation", handleOperation)
 	mux.HandleFunc("/api/backup", handleBackup)
 	mux.HandleFunc("/api/backups", handleBackupsList)
 	mux.HandleFunc("/api/backups/get", handleBackupDownload)
@@ -477,20 +479,6 @@ func writeTarFile(tw *tar.Writer, name, path string) error {
 	return err
 }
 
-// streamSetup switches the response into newline-delimited JSON streaming mode
-// and returns an emit func used by update/upload/restore to push live progress.
-func streamSetup(w http.ResponseWriter) (func(progressEvent), bool) {
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		return nil, false
-	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	enc := json.NewEncoder(w)
-	return func(ev progressEvent) { enc.Encode(ev); flusher.Flush() }, true
-}
-
 type backupInfo struct {
 	Name     string    `json:"name"`
 	Size     int64     `json:"size"`
@@ -545,7 +533,7 @@ func handleBackupDownload(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// handleRestore reinstalls a previously saved backup binary, streaming progress.
+// handleRestore reinstalls a previously saved backup binary as a detached job.
 func handleRestore(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -563,19 +551,23 @@ func handleRestore(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, newUserError("That backup no longer exists.", "Reload the page to refresh the list."))
 		return
 	}
-
-	emit, ok := streamSetup(w)
-	if !ok {
-		writeErr(w, newUserError("Your browser can't show live progress.", "Try a different browser."))
+	if !currentOp.begin("restore") {
+		writeJSON(w, http.StatusConflict, opBusyError())
 		return
 	}
-	emit(progressEvent{Step: "check", Msg: "Checking the backup matches this device…", Level: "info"})
-	if err := validateArch(path); err != nil {
-		emit(progressEvent{Step: "check", Msg: err.(*userError).Message, Level: "error", Hint: err.(*userError).Hint})
-		return
-	}
-	emit(progressEvent{Step: "check", Msg: "Backup is valid for this device.", Level: "ok"})
-	installNewBinary(r.Context(), path, emit)
+	go func() {
+		defer currentOp.finish()
+		emit := currentOp.emit
+		emit(progressEvent{Step: "check", Msg: "Checking the backup matches this device…", Level: "info"})
+		if err := validateArch(path); err != nil {
+			ue := err.(*userError)
+			emit(progressEvent{Step: "check", Msg: ue.Message, Level: "error", Hint: ue.Hint})
+			return
+		}
+		emit(progressEvent{Step: "check", Msg: "Backup is valid for this device.", Level: "ok"})
+		installNewBinary(context.Background(), path, emit)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"started": true})
 }
 
 // handleSystem reports device/install details for the System tab.
@@ -726,8 +718,9 @@ func handleReleases(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"releases": rel})
 }
 
-// handleUpdate performs the update and streams progress to the browser as a
-// sequence of newline-delimited JSON events, so the user sees each step live.
+// handleUpdate starts an update as a detached background job and returns at
+// once. The browser follows progress by polling /api/operation, so the update
+// keeps running (and progress survives) even if the page is refreshed/closed.
 func handleUpdate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -740,23 +733,16 @@ func handleUpdate(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, newUserError("No version was selected.", "Please pick a version from the list and try again."))
 		return
 	}
-
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeErr(w, newUserError("Your browser can't show live progress.", "Try a different browser."))
+	if !currentOp.begin("update") {
+		writeJSON(w, http.StatusConflict, opBusyError())
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-
-	enc := json.NewEncoder(w)
-	emit := func(ev progressEvent) {
-		enc.Encode(ev)
-		flusher.Flush()
-	}
-
-	runUpdate(r.Context(), body.Tag, emit)
+	tag := body.Tag
+	go func() {
+		defer currentOp.finish()
+		runUpdate(context.Background(), tag, currentOp.emit)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"started": true})
 }
 
 // handleUpload installs an evcc binary uploaded by the user. It accepts either
@@ -784,56 +770,58 @@ func handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
 	if _, err := io.Copy(tmp, file); err != nil {
 		tmp.Close()
+		os.Remove(tmpName)
 		writeJSON(w, http.StatusBadRequest, newUserError("The upload was interrupted or too large.", "The evcc binary should be well under 400 MB. Please try again."))
 		return
 	}
 	tmp.Close()
 
-	flusher, ok := w.(http.Flusher)
-	if !ok {
-		writeErr(w, newUserError("Your browser can't show live progress.", "Try a different browser."))
+	// The file is on disk; run extract/validate/install as a detached job so it
+	// survives a page refresh. The browser follows along via /api/operation.
+	if !currentOp.begin("upload") {
+		os.Remove(tmpName)
+		writeJSON(w, http.StatusConflict, opBusyError())
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("Cache-Control", "no-cache")
-	w.WriteHeader(http.StatusOK)
-	enc := json.NewEncoder(w)
-	emit := func(ev progressEvent) { enc.Encode(ev); flusher.Flush() }
-	info := func(step, msg string) { emit(progressEvent{Step: step, Msg: msg, Level: "info"}) }
-	okEv := func(step, msg string) { emit(progressEvent{Step: step, Msg: msg, Level: "ok"}) }
-	fail := func(step string, ue *userError) { emit(progressEvent{Step: step, Msg: ue.Message, Level: "error", Hint: ue.Hint}) }
+	uploadName := filepath.Base(hdr.Filename)
+	uploadSize := hdr.Size
+	go func() {
+		defer currentOp.finish()
+		defer os.Remove(tmpName)
+		emit := currentOp.emit
+		info := func(step, msg string) { emit(progressEvent{Step: step, Msg: msg, Level: "info"}) }
+		okEv := func(step, msg string) { emit(progressEvent{Step: step, Msg: msg, Level: "ok"}) }
+		fail := func(step string, ue *userError) { emit(progressEvent{Step: step, Msg: ue.Message, Level: "error", Hint: ue.Hint}) }
 
-	okEv("upload", fmt.Sprintf("Received %s (%s).", filepath.Base(hdr.Filename), humanSize(hdr.Size)))
+		okEv("upload", fmt.Sprintf("Received %s (%s).", uploadName, humanSize(uploadSize)))
 
-	// A .tar.gz release archive? Pull the evcc binary out. Otherwise treat the
-	// upload as a raw binary.
-	binPath := tmpName
-	if isGzip(tmpName) {
-		info("extract", "Unpacking the uploaded archive…")
-		extracted, err := extractBinary(tmpName)
-		if err != nil {
-			fail("extract", err.(*userError))
+		binPath := tmpName
+		if isGzip(tmpName) {
+			info("extract", "Unpacking the uploaded archive…")
+			extracted, err := extractBinary(tmpName)
+			if err != nil {
+				fail("extract", err.(*userError))
+				return
+			}
+			defer os.Remove(extracted)
+			binPath = extracted
+			okEv("extract", "Found the evcc program inside the archive.")
+		} else {
+			os.Chmod(binPath, 0o755)
+		}
+
+		info("check", "Checking the program matches this device…")
+		if err := validateArch(binPath); err != nil {
+			fail("check", err.(*userError))
 			return
 		}
-		defer os.Remove(extracted)
-		binPath = extracted
-		okEv("extract", "Found the evcc program inside the archive.")
-	} else {
-		os.Chmod(binPath, 0o755)
-	}
+		okEv("check", "Valid evcc program for this device.")
 
-	// Verify the architecture before touching the running system.
-	info("check", "Checking the program matches this device…")
-	if err := validateArch(binPath); err != nil {
-		fail("check", err.(*userError))
-		return
-	}
-	okEv("check", "Valid evcc program for this device.")
-
-	installNewBinary(r.Context(), binPath, emit)
+		installNewBinary(context.Background(), binPath, emit)
+	}()
+	writeJSON(w, http.StatusOK, map[string]any{"started": true})
 }
 
 func humanSize(n int64) string {
@@ -920,6 +908,84 @@ type progressEvent struct {
 	Msg   string `json:"msg"`             // human message
 	Level string `json:"level"`           // "info" | "ok" | "error" | "done"
 	Hint  string `json:"hint,omitempty"`  // shown on errors
+}
+
+// operation tracks the single in-flight (or most recent) install operation.
+// It runs detached from any HTTP request so a browser refresh/disconnect can't
+// abort it, and the browser polls /api/operation to follow along — which means
+// the progress (and the locked modal) survive a page reload.
+type operation struct {
+	mu        sync.Mutex
+	ID        string
+	Kind      string // "update" | "upload" | "restore"
+	Active    bool
+	Done      bool
+	Failed    bool
+	Events    []progressEvent
+	sawError  bool
+	sawDone   bool
+	StartedAt time.Time
+}
+
+var currentOp operation
+
+// begin claims the operation slot. Returns false if one is already running.
+func (o *operation) begin(kind string) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.Active {
+		return false
+	}
+	o.ID = fmt.Sprintf("%d", time.Now().UnixNano())
+	o.Kind = kind
+	o.Active = true
+	o.Done = false
+	o.Failed = false
+	o.Events = nil
+	o.sawError = false
+	o.sawDone = false
+	o.StartedAt = time.Now()
+	return true
+}
+
+func (o *operation) emit(ev progressEvent) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.Events = append(o.Events, ev)
+	if ev.Level == "error" {
+		o.sawError = true
+	}
+	if ev.Level == "done" {
+		o.sawDone = true
+	}
+}
+
+func (o *operation) finish() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.Active = false
+	o.Done = true
+	o.Failed = o.sawError || !o.sawDone
+}
+
+func (o *operation) snapshot() map[string]any {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	evs := make([]progressEvent, len(o.Events))
+	copy(evs, o.Events)
+	return map[string]any{
+		"id": o.ID, "kind": o.Kind, "active": o.Active,
+		"done": o.Done, "failed": o.Failed, "events": evs,
+	}
+}
+
+func handleOperation(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, currentOp.snapshot())
+}
+
+// opBusyError is returned when a second operation is requested while one runs.
+func opBusyError() *userError {
+	return newUserError("Another operation is already running.", "Wait for it to finish, then try again.")
 }
 
 func runUpdate(ctx context.Context, tag string, emit func(progressEvent)) {
