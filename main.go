@@ -14,6 +14,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bufio"
 	"compress/gzip"
 	"context"
@@ -460,13 +461,12 @@ func handleBackup(w http.ResponseWriter, r *http.Request) {
 	ts := time.Now().Format("20060102-150405")
 	base := fmt.Sprintf("evcc-backup-%s-%s", ver, ts)
 
-	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", base+".tar.gz"))
+	// ZIP (not tar.gz): opens natively on Android/Windows/macOS without extra apps.
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", base+".zip"))
 
-	gz := gzip.NewWriter(w)
-	defer gz.Close()
-	tw := tar.NewWriter(gz)
-	defer tw.Close()
+	zw := zip.NewWriter(w)
+	defer zw.Close()
 
 	// A manifest documents the original paths so a restore is unambiguous.
 	var mf strings.Builder
@@ -478,40 +478,38 @@ func handleBackup(w http.ResponseWriter, r *http.Request) {
 	for _, it := range items {
 		fmt.Fprintf(&mf, "  %s/%s -> %s\n", base, it.arcName, it.path)
 	}
-	if err := writeTarBytes(tw, base+"/manifest.txt", []byte(mf.String())); err != nil {
+	if err := writeZipBytes(zw, base+"/manifest.txt", []byte(mf.String())); err != nil {
 		log.Printf("backup: manifest: %v", err)
 		return
 	}
 	for _, it := range items {
-		if err := writeTarFile(tw, base+"/"+it.arcName, it.path); err != nil {
+		if err := writeZipFile(zw, base+"/"+it.arcName, it.path); err != nil {
 			log.Printf("backup: %s: %v", it.path, err) // mid-stream: can't send a clean error
 			return
 		}
 	}
 }
 
-func writeTarBytes(tw *tar.Writer, name string, b []byte) error {
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(b)), ModTime: time.Now(), Typeflag: tar.TypeReg}); err != nil {
+func writeZipBytes(zw *zip.Writer, name string, b []byte) error {
+	w, err := zw.Create(name)
+	if err != nil {
 		return err
 	}
-	_, err := tw.Write(b)
+	_, err = w.Write(b)
 	return err
 }
 
-func writeTarFile(tw *tar.Writer, name, path string) error {
+func writeZipFile(zw *zip.Writer, name, path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	fi, err := f.Stat()
+	w, err := zw.Create(name)
 	if err != nil {
 		return err
 	}
-	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: int64(fi.Mode().Perm()), Size: fi.Size(), ModTime: fi.ModTime(), Typeflag: tar.TypeReg}); err != nil {
-		return err
-	}
-	_, err = io.Copy(tw, f)
+	_, err = io.Copy(w, f)
 	return err
 }
 
@@ -652,26 +650,31 @@ func handleLogs(w http.ResponseWriter, r *http.Request) {
 // With persistent journald on the device this is the entire history, not just
 // the current session (which is all the evcc UI itself exposes).
 func handleLogsDownload(w http.ResponseWriter, r *http.Request) {
-	base := []string{"-u", cfg.Service, "--no-pager", "-o", "short-iso"}
+	jargs := []string{"-u", cfg.Service, "--no-pager", "-o", "short-iso"}
 	var name string
 	var args []string
 	if cfg.Sudo {
-		name, args = "sudo", append([]string{"-n", "journalctl"}, base...)
+		name, args = "sudo", append([]string{"-n", "journalctl"}, jargs...)
 	} else {
-		name, args = "journalctl", base
+		name, args = "journalctl", jargs
 	}
 	ts := time.Now().Format("20060102-150405")
-	fname := fmt.Sprintf("evcc-%s-logs-%s.txt.gz", cfg.Service, ts)
-	w.Header().Set("Content-Type", "application/gzip")
-	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fname))
+	base := fmt.Sprintf("evcc-%s-logs-%s", cfg.Service, ts)
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", base+".zip"))
 
-	gz := gzip.NewWriter(w)
-	defer gz.Close()
-	// Stream journalctl straight into the gzip writer; large journals never
-	// buffer in memory. stderr goes into the file too so any error is visible.
+	zw := zip.NewWriter(w)
+	defer zw.Close()
+	entry, err := zw.Create(base + ".txt")
+	if err != nil {
+		log.Printf("logs download: %v", err)
+		return
+	}
+	// Stream journalctl straight into the zip entry; large journals never buffer
+	// in memory. stderr goes into the file too so any error is visible.
 	cmd := exec.CommandContext(r.Context(), name, args...)
-	cmd.Stdout = gz
-	cmd.Stderr = gz
+	cmd.Stdout = entry
+	cmd.Stderr = entry
 	if err := cmd.Run(); err != nil {
 		log.Printf("logs download: %v", err)
 	}

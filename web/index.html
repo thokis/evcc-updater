@@ -412,10 +412,7 @@
   <!-- ===================== UPDATE (home) ===================== -->
   <section class="view" id="view-update">
     <div class="card" id="statusCard">
-      <div class="card-head">
-        <h2>Installed version</h2>
-        <button class="btn ghost sm" id="backupBtn" title="Download a backup of the binary, database and config">Download backup</button>
-      </div>
+      <h2>Installed version</h2>
       <div id="statusBody"><span class="loading"><span class="spin"></span> Checking what's installed…</span></div>
       <div id="updateAvail"></div>
     </div>
@@ -515,10 +512,9 @@
   <div class="modal">
     <h3 id="confirmTitle">Update evcc?</h3>
     <p id="confirmText"></p>
-    <p style="font-size:.85rem;">evcc will be stopped for a short moment. The previous binary is also backed up automatically, but please save a full backup (binary, database &amp; config) first.</p>
-    <div class="backup-gate">
-      <button class="btn ghost full" id="modalBackupBtn">⬇ Download backup first</button>
-      <div class="gate-ok" id="gateOk" hidden><span class="check">✓</span> Backup downloaded — you can continue</div>
+    <p style="font-size:.85rem;">evcc will be stopped for a short moment, and the previous binary is backed up automatically so this can be undone.</p>
+    <div class="backup-gate" id="backupGate" hidden>
+      <div class="gate-ok"><span class="check">↓</span> A full backup (binary, database &amp; config) is being downloaded to your device.</div>
     </div>
     <div class="btn-row">
       <button class="btn ghost" id="cancelBtn">Cancel</button>
@@ -824,9 +820,7 @@ function selectRelease(r, card) {
 // ---------------------------------------------------------------------------
 // confirm + run update
 // ---------------------------------------------------------------------------
-// ---- backup download (also gates the confirm dialog) ----
-let backupDownloaded = false;
-
+// ---- backup download ----
 function downloadBackup() {
   const a = document.createElement("a");
   a.href = "/api/backup";
@@ -834,36 +828,21 @@ function downloadBackup() {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  backupDownloaded = true;
-  refreshGate();
-  // brief feedback on the trigger button
-  const b = $("#backupBtn");
-  if (b) { b.textContent = "Preparing backup…"; setTimeout(() => { b.textContent = "Download backup"; }, 2500); }
 }
-// confirm is only allowed once a backup has been downloaded this round
-let gateRequired = false;
-function refreshGate() {
-  if (!gateRequired) { $("#confirmBtn").disabled = false; return; }
-  $("#confirmBtn").disabled = !backupDownloaded;
-  $("#gateOk").hidden = !backupDownloaded;
-  $("#modalBackupBtn").textContent = backupDownloaded ? "⬇ Download backup again" : "⬇ Download backup first";
-}
-$("#backupBtn").onclick = downloadBackup;
 $("#fullBackupBtn").onclick = downloadBackup;
-$("#modalBackupBtn").onclick = downloadBackup;
 
 // generic confirm dialog: stores the callback to run on "Yes, continue".
-// requireBackup gates the confirm behind a mandatory backup download.
+// withBackup auto-downloads a full backup the moment the dialog opens.
 let confirmCallback = null;
-function openConfirm(title, text, cb, requireBackup) {
-  gateRequired = !!requireBackup;
+function openConfirm(title, text, cb, withBackup) {
   $("#confirmTitle").textContent = title;
   $("#confirmText").textContent = text;
   confirmCallback = cb;
-  $(".backup-gate").hidden = !gateRequired;
-  refreshGate();
+  $("#backupGate").hidden = !withBackup;
+  $("#confirmBtn").disabled = false;
   $("#backdrop").classList.add("open");
   document.body.classList.add("modal-open");
+  if (withBackup) downloadBackup(); // save a restore point before the change
 }
 function closeConfirm() { $("#backdrop").classList.remove("open"); document.body.classList.remove("modal-open"); confirmCallback = null; }
 $("#cancelBtn").onclick = closeConfirm;
@@ -985,7 +964,6 @@ function finishOpModal(success) {
   $("#progressResult").innerHTML = "";
   if (success) {
     $("#progressResult").appendChild(banner("ok", "All done!", successMsgFor(opKind), ""));
-    backupDownloaded = false; // require a fresh backup before the next change
   } else {
     $("#progressResult").appendChild(banner("warn", "It didn't complete.", "Don't worry — the previous version was kept and put back.", "See the details below."));
     setLog(true);

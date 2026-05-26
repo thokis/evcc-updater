@@ -4,7 +4,7 @@ A tiny self-hosted web UI to manage [evcc](https://evcc.io) on an embedded
 device — built to be operated by **non-technical end users**. It shows the
 installed version, surfaces the newest release, and lets you update (or
 downgrade, reinstall, or install a custom build) with one click. Before any
-change it **requires a full backup download**, then **stops the evcc service**,
+change it **automatically downloads a full backup**, then **stops the evcc service**,
 **saves a copy of the current binary**, swaps in the new one, and **starts evcc
 again** — automatically rolling back if anything goes wrong.
 
@@ -32,7 +32,7 @@ A bottom tab bar (evcc-style) with four tabs; the URL reflects the active tab
 - **Backups** — download a full backup, and list / download / **restore** the
   binary backups saved automatically before each change.
 - **System** — device & install info (service file, paths, versions) and a
-  **Download all logs** button (the complete journal as `.txt.gz`).
+  **Download all logs** button (the complete journal as a `.zip`).
 
 ## Features
 
@@ -40,8 +40,9 @@ A bottom tab bar (evcc-style) with four tabs; the URL reflects the active tab
   database and config paths (with sane fallbacks).
 - One-click update to the newest **stable** release; arch-matched download
   verified against GitHub's published SHA-256 checksums.
-- **Mandatory full backup before any change** — a `.tar.gz` of the binary,
-  database and config; the confirm dialog won't proceed without it.
+- **Automatic full backup before any change** — a `.zip` of the binary,
+  database and config downloads the moment you confirm (no extra step). The
+  archive is a zip so it opens natively on Android/Windows/macOS.
 - **Refresh-proof, non-dismissable progress modal.** Installs run as a detached
   server-side job, so a page refresh/close can't abort them; the browser polls
   and the locked modal resumes at the right progress after a reload, unlocking
@@ -139,18 +140,18 @@ There are two distinct backups:
 - **Automatic binary backup** (server-side): before each install the current
   `evcc` binary is copied into `--backup-dir`. Powers the automatic rollback
   and the **Restore** list on the Backups tab.
-- **Downloadable full backup** (to your browser): a `.tar.gz` containing the
+- **Downloadable full backup** (to your browser): a `.zip` containing the
   binary, the database (`--db`) and the config (`--config`), plus a
-  `manifest.txt` listing each file's original path. Downloading one is
-  **mandatory** — the update/reinstall/downgrade/upload confirm dialog stays
-  disabled until you've downloaded a backup, and the requirement resets after
-  each successful change. Restore by extracting the files back to the paths
+  `manifest.txt` listing each file's original path. It downloads
+  **automatically** the moment you confirm an update/reinstall/downgrade/upload,
+  so a restore point always exists before a change. (You can also grab one any
+  time from the Backups tab.) Restore by extracting the files back to the paths
   listed in the manifest. Files that don't exist are simply skipped (a missing
   config is fine).
 
 ## How an update runs
 
-0. You download a full backup (required before the confirm dialog proceeds).
+0. A full backup `.zip` downloads automatically the moment you confirm.
 1. The browser POSTs to start the job and the server runs it **detached** (so a
    refresh can't abort it); the browser follows progress by polling
    `/api/operation` and shows a locked, non-dismissable modal.
@@ -178,11 +179,11 @@ start → verify → rollback flow.
 | `POST /api/upload` (multipart `file`) | Start a custom-binary install (detached) |
 | `POST /api/restore` `{name}` | Restore a saved backup (detached) |
 | `GET /api/operation` | Current/last operation status + progress events (polled) |
-| `GET /api/backup` | Download a full backup (`.tar.gz`) |
+| `GET /api/backup` | Download a full backup (`.zip`) |
 | `GET /api/backups` | List saved binary backups |
 | `GET /api/backups/get?name=` | Download one saved backup |
 | `GET /api/system` | Device / install / service info |
-| `GET /api/logs/download` | Complete evcc journal as `.txt.gz` |
+| `GET /api/logs/download` | Complete evcc journal as a `.zip` |
 
 ## Security notes
 
