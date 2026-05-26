@@ -4,6 +4,8 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Updater | evcc</title>
+<link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
+<link rel="apple-touch-icon" href="/icons/favicon.svg" />
 <style>
   /* ---- evcc brand font (Montserrat: Medium for body, Bold for headings) ---- */
   @font-face {
@@ -474,16 +476,6 @@
         <button class="btn ghost sm" id="sysRefresh">Refresh</button>
       </div>
       <div id="systemInfo"><span class="loading"><span class="spin"></span> Loading…</span></div>
-    </div>
-    <div class="card">
-      <div class="card-head">
-        <h2>evcc service</h2>
-      </div>
-      <p class="muted">If evcc is misbehaving, restarting it often helps.</p>
-      <div class="btn-row" id="serviceRow">
-        <button class="btn" id="svcRestart">Restart evcc</button>
-      </div>
-      <div id="serviceResult"></div>
     </div>
     <div class="card">
       <div class="card-head">
@@ -1166,7 +1158,7 @@ async function loadSystem() {
     const yn = (b) => (b ? "" : ' <span class="bk-sub">(not present)</span>');
     const rows = [
       ["evcc version", s.installed ? esc(s.evccVersion) + (s.evccCommit ? ` <span class="bk-sub">${esc(s.evccCommit)}</span>` : "") : "not installed"],
-      ["Service", `<span class="state-badge ${esc(s.serviceState)}">${esc(s.serviceState)}</span> <code>${esc(s.service)}</code>`],
+      ["Service", `<code>${esc(s.serviceFile || s.service)}</code>`],
       ["Device", `<code>${esc(s.arch)}</code>`],
       ["Binary", `<code>${esc(s.binaryPath)}</code>`],
       ["Database", `<code>${esc(s.dbPath)}</code>${yn(s.dbExists)}`],
@@ -1182,31 +1174,7 @@ async function loadSystem() {
     host.appendChild(banner("error", "Couldn't load system info.", "The updater service didn't answer.", "Reload the page."));
   }
 }
-function serviceAction(action, label) {
-  openConfirm(`${label} evcc?`, `The evcc service will be ${action === "restart" ? "restarted" : action + "ped"}.`,
-    () => runService(action), false);
-}
-async function runService(action) {
-  const row = $("#serviceRow"), res = $("#serviceResult");
-  row.querySelectorAll("button").forEach((b) => (b.disabled = true));
-  res.innerHTML = `<p class="muted" style="margin:1rem 0 0;"><span class="spin"></span> Working…</p>`;
-  try {
-    const r = await (await fetch("/api/service", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    })).json();
-    res.innerHTML = "";
-    if (r.error) res.appendChild(banner("error", "That didn't work.", r.error, r.hint));
-    else res.appendChild(banner("ok", "Done.", `evcc service is now ${r.state}.`, ""));
-  } catch (e) {
-    res.innerHTML = "";
-    res.appendChild(banner("error", "That didn't work.", "The updater service didn't answer.", "Try again."));
-  }
-  row.querySelectorAll("button").forEach((b) => (b.disabled = false));
-  loadSystem();
-}
 $("#sysRefresh").onclick = loadSystem;
-$("#svcRestart").onclick = () => serviceAction("restart", "Restart");
 
 // ---------------------------------------------------------------------------
 // go

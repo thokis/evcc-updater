@@ -31,7 +31,7 @@ A bottom tab bar (evcc-style) with four tabs; the URL reflects the active tab
 - **Upload** — install your own evcc binary or `.tar.gz` (architecture checked).
 - **Backups** — download a full backup, and list / download / **restore** the
   binary backups saved automatically before each change.
-- **System** — device & install info, service state, **Restart evcc**, and a
+- **System** — device & install info (service file, paths, versions) and a
   **Download all logs** button (the complete journal as `.txt.gz`).
 
 ## Features
@@ -183,7 +183,6 @@ start → verify → rollback flow.
 | `GET /api/backups/get?name=` | Download one saved backup |
 | `GET /api/system` | Device / install / service info |
 | `GET /api/logs/download` | Complete evcc journal as `.txt.gz` |
-| `POST /api/service` `{action}` | `restart` the evcc service |
 
 ## Security notes
 

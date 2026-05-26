@@ -39,7 +39,7 @@ import (
 	"time"
 )
 
-//go:embed web/index.html web/font
+//go:embed web/index.html web/font web/icons
 var webFS embed.FS
 
 // defaultBackupDir is deliberately separate from the evcc binary's directory
@@ -113,6 +113,8 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleIndex)
 	mux.HandleFunc("/font/", handleFont)
+	mux.HandleFunc("/icons/", handleStatic)
+	mux.HandleFunc("/favicon.ico", handleFavicon)
 	mux.HandleFunc("/api/status", handleStatus)
 	mux.HandleFunc("/api/releases", handleReleases)
 	mux.HandleFunc("/api/update", handleUpdate)
@@ -125,7 +127,6 @@ func main() {
 	mux.HandleFunc("/api/system", handleSystem)
 	mux.HandleFunc("/api/logs", handleLogs)
 	mux.HandleFunc("/api/logs/download", handleLogsDownload)
-	mux.HandleFunc("/api/service", handleServiceAction)
 
 	log.Printf("evcc-updater listening on %s", cfg.Listen)
 	log.Printf("  evcc binary : %s", orNone(cfg.BinaryPath))
@@ -401,6 +402,41 @@ func handleFont(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
+// handleStatic serves the embedded icon assets under /icons/.
+func handleStatic(w http.ResponseWriter, r *http.Request) {
+	name := filepath.Base(r.URL.Path)
+	b, err := webFS.ReadFile("web/icons/" + name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	ct := "application/octet-stream"
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".svg":
+		ct = "image/svg+xml"
+	case ".png":
+		ct = "image/png"
+	case ".ico":
+		ct = "image/x-icon"
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(b)
+}
+
+// handleFavicon answers the browser's automatic /favicon.ico request with the
+// (SVG) icon — modern browsers accept an SVG served with the right type.
+func handleFavicon(w http.ResponseWriter, r *http.Request) {
+	b, err := webFS.ReadFile("web/icons/favicon.svg")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	w.Write(b)
+}
+
 // handleBackup streams a .tar.gz containing the evcc binary, database and
 // config (whichever exist) so the user can save a full restore point before
 // updating. The archive is built on the fly and never stored on the device.
@@ -583,7 +619,7 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 		"configPath":     cfg.ConfigPath,
 		"configExists":   fileExists(cfg.ConfigPath),
 		"service":        cfg.Service,
-		"serviceState":   serviceState(),
+		"serviceFile":    serviceFile(),
 		"repo":           cfg.Repo,
 	}
 	if verr == nil {
@@ -641,30 +677,6 @@ func handleLogsDownload(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// handleServiceAction runs systemctl restart/stop/start on the evcc service.
-func handleServiceAction(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	var body struct {
-		Action string `json:"action"`
-	}
-	json.NewDecoder(r.Body).Decode(&body)
-	switch body.Action {
-	case "restart", "stop", "start":
-	default:
-		writeJSON(w, http.StatusBadRequest, newUserError("Unknown action.", ""))
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	if err := systemctl(ctx, body.Action); err != nil {
-		writeErr(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": serviceState()})
-}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
@@ -1254,14 +1266,14 @@ func systemctlCmd(args ...string) (string, []string) {
 	return "systemctl", args
 }
 
-// serviceState returns the unit's state ("active", "inactive", "failed", …).
-func serviceState() string {
-	name, args := systemctlCmd("is-active", cfg.Service)
+// serviceFile returns the unit's source file path (e.g. /etc/systemd/system/evcc.service).
+func serviceFile() string {
+	name, args := systemctlCmd("show", "-p", "FragmentPath", "--value", cfg.Service)
 	out, _ := exec.Command(name, args...).CombinedOutput()
 	if s := strings.TrimSpace(string(out)); s != "" {
 		return s
 	}
-	return "unknown"
+	return cfg.Service
 }
 
 func systemctl(ctx context.Context, action string) error {
