@@ -419,6 +419,8 @@ func handleStatic(w http.ResponseWriter, r *http.Request) {
 		ct = "image/png"
 	case ".ico":
 		ct = "image/x-icon"
+	case ".webmanifest":
+		ct = "application/manifest+json"
 	}
 	w.Header().Set("Content-Type", ct)
 	w.Header().Set("Cache-Control", "public, max-age=86400")
