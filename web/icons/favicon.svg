@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
-  <!-- evcc lightning (Shopicons Filled Lightning), transparent background -->
-  <path fill="#0fde41" d="M24.788 4.065a2 2 0 0 0-2.25.956l-11.282 20.11a2 2 0 0 0 1.745 2.978h8.282V42a2 2 0 0 0 3.827.813 552.532 552.532 0 0 0 10.037-24.088A2 2 0 0 0 33.282 16h-7V6a2 2 0 0 0-1.494-1.935z"/>
-  <!-- "update" badge: up arrow, top-right; white fill + green ring stays visible on light and dark tab bars -->
-  <circle cx="38.5" cy="9.5" r="8.5" fill="#fff" stroke="#0ba631" stroke-width="2"/>
-  <path fill="#0ba631" d="M38.5 4.9 l4.3 4.9 H40.5 v4.4 h-4 V9.8 H34.2 z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- exact evcc favicon (native 32x32 transparent bolt) -->
+  <image x="0" y="0" width="32" height="32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABKUlEQVR4AWMY0mAUjAL+e84z+e853cXAd53KaW650G0HGaBFv4H4Pxr+yn3PWZzmDhC459yExfL/fHcde2kf9ldD2YCWPR8w3/PdcY7A5nv+O049dEl8fHedDg2Y7wXvOesNqO+Blk3H4oDPvDcdRGhuucgNa16gZR+xOOA2EHfA8T3nEBolPqdckIUE8F9QNFHf9v8MjMB4vkaEA5bSxPdAy52IsPyHwH0HBRqV+06pQAtWoeEbaA6YBlNPrxyxDMnyjzy3bUXp7YCziDrAqZ5O1iISJdDiL1AHPBe96sBDV/uFbzpJw31/zykHn1pa54rbDGeMWUFi9I7/TGjcR6LL0atGnAB0wBlQWhig9qDjdmCZ7zqgDVKGAQO3PdkFbrsYUsOoUTAKAC3iF6+hpVkSAAAAAElFTkSuQmCC"/>
+  <!-- "update" badge: up arrow, top-right; visible on light & dark tab bars -->
+  <circle cx="24" cy="7" r="6" fill="#fff" stroke="#0ba631" stroke-width="1.4"/>
+  <path fill="#0ba631" d="M24 3.4 l3.2 3.5 H25.3 v2.8 h-2.6 V6.9 H20.8 z"/>
 </svg>
