@@ -1,17 +1,18 @@
 # evcc Updater
 
-A tiny self-hosted web UI to update [evcc](https://evcc.io) on an embedded
-device. It shows the installed version, surfaces the newest release, and lets
-you update (or downgrade) with one click. Before each change it **requires a
-full backup download**, then **stops the evcc service**, **saves a copy of the
-current binary**, swaps in the new one, and **starts evcc again** —
-automatically rolling back if anything goes wrong.
+A tiny self-hosted web UI to manage [evcc](https://evcc.io) on an embedded
+device — built to be operated by **non-technical end users**. It shows the
+installed version, surfaces the newest release, and lets you update (or
+downgrade, reinstall, or install a custom build) with one click. Before any
+change it **requires a full backup download**, then **stops the evcc service**,
+**saves a copy of the current binary**, swaps in the new one, and **starts evcc
+again** — automatically rolling back if anything goes wrong.
 
-It is a single static Go binary with the web UI baked in. No runtime, no
-dependencies, no database. Designed to be dropped onto a Raspberry Pi or
-similar and run.
+It is a single static Go binary with the web UI (and fonts) baked in. No
+runtime, no dependencies, no database. Drop it onto a Raspberry Pi and run.
 
-![evcc-styled UI](docs/screenshot.png)
+The UI is matched closely to evcc's own look (Montserrat, brand green, bottom
+tab bar, light/dark) so it feels familiar.
 
 ## Why Go?
 
@@ -19,25 +20,39 @@ evcc itself is written in Go, so this tool cross-compiles to a single static
 binary for ARM/ARM64/amd64 with no runtime to install on the device — exactly
 what you want on an embedded board.
 
+## Interface
+
+A bottom tab bar (evcc-style) with four tabs; the URL reflects the active tab
+(`#/update`, `#/system`, …) so it survives a refresh:
+
+- **Update** — installed version, a one-click "update available" suggestion
+  (`installed → latest stable`), and a collapsible full version list for
+  reinstall / **downgrade** / pre-releases. Release notes render as markdown.
+- **Upload** — install your own evcc binary or `.tar.gz` (architecture checked).
+- **Backups** — download a full backup, and list / download / **restore** the
+  binary backups saved automatically before each change.
+- **System** — device & install info, service state, **Restart evcc**, and a
+  **Download all logs** button (the complete journal as `.txt.gz`).
+
 ## Features
 
-- Reads the installed version via `evcc --version`
-- **One-click "update available"** — the installed-version card surfaces the
-  newest stable release (`installed → latest`) with a single update button
-- Full release list (reinstall / **downgrade** / pre-releases) tucked behind a
-  collapsible "Available versions" section
-- Release notes rendered as proper markdown (headings, bullets, commit SHAs
-  stripped, `#PR` references linked)
-- Automatically picks the correct download for the device's architecture and
-  verifies it against GitHub's published SHA-256 checksums
-- **Mandatory full backup before any change** — download a `.tar.gz` of the
-  binary, database and config; the confirm dialog won't proceed without it
-- Stops evcc → backs up the binary → installs → starts evcc, shown live on an
-  **evcc-style progress bar**, with **automatic rollback** if anything fails
-- **Upload your own build** — install a custom evcc binary (or `.tar.gz`); the
-  architecture is verified (stdlib ELF parser) before anything is touched
-- Plain-language error messages and hints throughout (no jargon)
-- Looks like evcc: Montserrat font (embedded), evcc green, light/dark theme
+- Reads the installed version via `evcc --version`; auto-detects the binary,
+  database and config paths (with sane fallbacks).
+- One-click update to the newest **stable** release; arch-matched download
+  verified against GitHub's published SHA-256 checksums.
+- **Mandatory full backup before any change** — a `.tar.gz` of the binary,
+  database and config; the confirm dialog won't proceed without it.
+- **Refresh-proof, non-dismissable progress modal.** Installs run as a detached
+  server-side job, so a page refresh/close can't abort them; the browser polls
+  and the locked modal resumes at the right progress after a reload, unlocking
+  only when the job truly finishes.
+- **Automatic rollback** to the saved backup if the install or restart fails.
+- Custom binary / `.tar.gz` upload with ELF architecture validation.
+- Restore any previously saved version in one tap.
+- Download the **complete** evcc journal (not just the current session).
+- Plain-language messages and "what to do" hints throughout — no jargon.
+- Looks like evcc: embedded Montserrat font, evcc green, light/dark theme,
+  responsive bottom nav (icon-over-label on mobile, beside it at ≥768px).
 
 ## Build
 
@@ -73,13 +88,13 @@ updater uses `:7071` to avoid a clash.)
 | Flag | Default | Purpose |
 |------|---------|---------|
 | `--listen` | `:7071` | Address/port for the web UI (evcc uses `:7070`) |
-| `--binary` | auto | Path to the evcc binary to replace (auto-detected via `$PATH` and common locations) |
+| `--binary` | auto | evcc binary to replace (auto: `$PATH`, common locations, else `/usr/bin/evcc`) |
 | `--service` | `evcc` | systemd unit name to stop/start |
 | `--backup-dir` | `/var/lib/evcc-updater/backups` | Where old binaries are kept |
-| `--db` | `/var/lib/evcc/evcc.db` | evcc database, included in downloadable backups |
-| `--config` | auto | evcc config yaml (auto-detected: `/etc/evcc.yaml`, `/etc/evcc.yml`, `/etc/evcc/evcc.yaml`) |
+| `--db` | auto | evcc database (auto: `/var/lib/evcc/evcc.db`, then `~/.evcc/evcc.db`) |
+| `--config` | auto | evcc config yaml (auto: `/etc/evcc.yaml`, `/home/evcc/evcc.yaml`, …) |
 | `--arch` | this build's arch | Release asset to download (`linux-amd64`, `linux-arm64`, `linux-armv6`) |
-| `--sudo` | on unless root | Prefix `systemctl` with `sudo -n` |
+| `--sudo` | on unless root | Prefix `systemctl`/`journalctl` with `sudo -n` |
 | `--repo` | `evcc-io/evcc` | GitHub repo to pull releases from |
 
 ## Permissions (important)
@@ -122,14 +137,53 @@ to `ExecStart`, and point `--binary` at the writable location. The
 There are two distinct backups:
 
 - **Automatic binary backup** (server-side): before each install the current
-  `evcc` binary is copied into `--backup-dir`. Used for the automatic rollback.
+  `evcc` binary is copied into `--backup-dir`. Powers the automatic rollback
+  and the **Restore** list on the Backups tab.
 - **Downloadable full backup** (to your browser): a `.tar.gz` containing the
   binary, the database (`--db`) and the config (`--config`), plus a
   `manifest.txt` listing each file's original path. Downloading one is
   **mandatory** — the update/reinstall/downgrade/upload confirm dialog stays
   disabled until you've downloaded a backup, and the requirement resets after
   each successful change. Restore by extracting the files back to the paths
-  listed in the manifest.
+  listed in the manifest. Files that don't exist are simply skipped (a missing
+  config is fine).
+
+## How an update runs
+
+0. You download a full backup (required before the confirm dialog proceeds).
+1. The browser POSTs to start the job and the server runs it **detached** (so a
+   refresh can't abort it); the browser follows progress by polling
+   `/api/operation` and shows a locked, non-dismissable modal.
+2. Resolve the chosen release and the asset matching the device arch.
+3. Download the `.tar.gz`, verify it against the release `checksums.txt`.
+4. Extract the `evcc` binary.
+5. `systemctl stop evcc`.
+6. Copy the current binary into `--backup-dir`.
+7. Atomically swap the new binary into place (write-then-rename).
+8. `systemctl start evcc`.
+9. Confirm the new version with `evcc --version`.
+
+If step 7 or 8 fails, the saved backup is restored and evcc is started again.
+Custom-binary uploads and restores follow the same stop → backup → swap →
+start → verify → rollback flow.
+
+## HTTP endpoints
+
+| Method & path | Purpose |
+|---------------|---------|
+| `GET /` | Web UI |
+| `GET /api/status` | Installed version + resolved paths |
+| `GET /api/releases` | Recent GitHub releases (arch-matched, with notes) |
+| `POST /api/update` `{tag}` | Start an update (detached) |
+| `POST /api/upload` (multipart `file`) | Start a custom-binary install (detached) |
+| `POST /api/restore` `{name}` | Restore a saved backup (detached) |
+| `GET /api/operation` | Current/last operation status + progress events (polled) |
+| `GET /api/backup` | Download a full backup (`.tar.gz`) |
+| `GET /api/backups` | List saved binary backups |
+| `GET /api/backups/get?name=` | Download one saved backup |
+| `GET /api/system` | Device / install / service info |
+| `GET /api/logs/download` | Complete evcc journal as `.txt.gz` |
+| `POST /api/service` `{action}` | `restart` the evcc service |
 
 ## Security notes
 
@@ -139,22 +193,9 @@ There are two distinct backups:
 - It only ever extracts the single file named `evcc` from a release/uploaded
   archive, and verifies the SHA-256 checksum of GitHub downloads before
   installing.
-- Uploaded binaries are checked against the device's CPU architecture (ELF
-  machine type) before they're installed.
+- Uploaded (and restored) binaries are checked against the device's CPU
+  architecture (ELF machine type) before they're installed.
+- Operation state lives in memory: it survives a browser refresh, but not the
+  updater process restarting (which doesn't happen during an evcc update).
 - Backups are never deleted automatically; prune `--backup-dir` yourself if
   space is tight.
-
-## How an update runs
-
-0. You download a full backup (required before the confirm dialog will proceed)
-1. Resolve the chosen release and the asset matching the device arch
-2. Download the `.tar.gz` to a temp file
-3. Verify it against `checksums.txt` from the release (mismatch aborts)
-4. Extract the `evcc` binary
-5. `systemctl stop evcc`
-6. Copy the current binary into `--backup-dir`
-7. Atomically swap the new binary into place (write-then-rename)
-8. `systemctl start evcc`
-9. Confirm the new version with `evcc --version`
-
-If step 7 or 8 fails, the saved backup is restored and evcc is started again.
