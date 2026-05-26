@@ -34,6 +34,13 @@
     --danger: #dc3545;
     --warning: #e6a100;
 
+    /* bottom tab bar (matches evcc) */
+    --tab-bg: #f3f3f7;
+    --tab-color: #93949e;
+    --tab-hover: #7d7e88;
+    --tab-border: rgba(147, 148, 158, .25);
+    --tab-active: var(--primary); /* #0ba631 light, brighter #0fde41 dark — matches evcc */
+
     --radius: 1rem;
     --radius-sm: 10px;
     --shadow: 0 0.25rem 1rem rgba(0,0,0,.06);
@@ -51,6 +58,10 @@
     --primary: var(--evcc-green);
     --primary-hover: var(--evcc-dark-green);
     --shadow: 0 0.25rem 1rem rgba(0,0,0,.45);
+    --tab-bg: #28293e;
+    --tab-color: #b5b6c3;
+    --tab-hover: #d4d5de;
+    --tab-border: #495057;
   }
   @media (prefers-color-scheme: dark) {
     html:not(.light) {
@@ -58,6 +69,7 @@
       --text: #ffffff; --text-muted: #b5b6c3;
       --primary: var(--evcc-green); --primary-hover: var(--evcc-dark-green);
       --shadow: 0 0.25rem 1rem rgba(0,0,0,.45);
+      --tab-bg: #28293e; --tab-color: #b5b6c3; --tab-hover: #d4d5de; --tab-border: #495057;
     }
   }
 
@@ -67,10 +79,23 @@
     background: var(--bg); color: var(--text);
     transition: background var(--transition), color var(--transition);
   }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 1.25rem 1rem 4rem; }
+  /* always reserve the scrollbar (matches evcc), except while a modal is open */
+  body:not(.modal-open) { overflow-y: scroll; }
+  body.modal-open { overflow: hidden; }
+  /* responsive container matching evcc's Bootstrap .container + px-4 (1.5rem) */
+  .wrap {
+    width: 100%; margin: 0 auto;
+    padding: max(1rem, env(safe-area-inset-top)) 1.5rem calc(3rem + 2rem);
+  }
+  @media (min-width: 576px)  { .wrap, .bottom-tab-bar .tabs { max-width: 540px; } }
+  @media (min-width: 768px)  { .wrap, .bottom-tab-bar .tabs { max-width: 720px; } }
+  @media (min-width: 992px)  { .wrap, .bottom-tab-bar .tabs { max-width: 960px; } }
+  @media (min-width: 1200px) { .wrap, .bottom-tab-bar .tabs { max-width: 1140px; } }
+  @media (min-width: 1400px) { .wrap, .bottom-tab-bar .tabs { max-width: 1320px; } }
 
-  /* ---- header ---- */
-  header { display: flex; align-items: center; gap: .5rem; padding: .25rem 0 1.5rem; }
+  /* ---- header (matches evcc: my-md-4 spacing, h1 margin 0) ---- */
+  header { display: flex; align-items: center; gap: .5rem; margin: 1rem 0; }
+  @media (min-width: 768px) { header { margin: 1.5rem 0; } }
   /* matches evcc h1: Montserrat bold, 1.25rem, uppercase, no letter-spacing */
   .brand {
     font-weight: bold; font-size: 1.25rem;
@@ -296,6 +321,66 @@
   }
   .btn.ghost { background: transparent; color: var(--text); border-color: var(--box-border); }
   .btn.ghost:hover:not(:disabled) { border-color: var(--text-muted); background: transparent; }
+
+  /* ---- views ---- */
+  .view[hidden] { display: none; }
+
+  /* ---- bottom tab bar (matches evcc BottomTabs) ---- */
+  .bottom-tab-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030;
+    background: var(--tab-bg); border-top: 1px solid var(--tab-border);
+    box-shadow: 0 -1px 6px rgba(147, 148, 158, .25);
+  }
+  @supports (backdrop-filter: blur(20px)) {
+    .bottom-tab-bar { background: color-mix(in srgb, var(--tab-bg) 60%, transparent); backdrop-filter: blur(20px); }
+  }
+  .bottom-tab-bar .tabs { width: 100%; margin: 0 auto; display: flex; align-items: stretch; }
+  .tab-item {
+    flex: 1 1 0; min-width: 0; position: relative; cursor: pointer;
+    display: flex; flex-direction: row; align-items: center; justify-content: center; gap: .4rem;
+    height: calc(3rem + max(.4rem, env(safe-area-inset-bottom, 0px)));
+    padding: .3rem .25rem max(.4rem, env(safe-area-inset-bottom, 0px));
+    background: none; border: 0; font-family: inherit; color: var(--tab-color);
+    transition: color var(--transition); -webkit-tap-highlight-color: transparent; user-select: none;
+  }
+  .tab-item:hover { color: var(--tab-hover); }
+  .tab-item.active { color: var(--tab-active); }
+  .tab-item::before {
+    content: ""; position: absolute; top: 0; left: 15%; width: 70%; height: 2px;
+    border-radius: 0 0 2px 2px; background: transparent; transition: background var(--transition);
+  }
+  .tab-item.active::before { background: var(--tab-active); }
+  .tab-item svg { width: 20px; height: 20px; display: block; flex: none; stroke-width: 2.5; }
+  .tab-label { font-size: 13px; font-weight: normal; line-height: 1; }
+  /* very narrow screens: stack icon over label so labels don't truncate */
+  @media (max-width: 379px) { .tab-item { flex-direction: column; gap: .1rem; } .tab-label { font-size: 10px; } }
+  .tab-badge { position: absolute; top: 3px; right: 24%; width: 9px; height: 9px; border-radius: 50%; background: var(--evcc-yellow); }
+  body.busy .tab-item { pointer-events: none; opacity: .55; }
+
+  /* ---- system info ---- */
+  .info-list { display: grid; grid-template-columns: auto 1fr; gap: .45rem 1rem; font-size: .9rem; align-items: baseline; }
+  .info-list dt { color: var(--text-muted); white-space: nowrap; }
+  .info-list dd { margin: 0; word-break: break-all; font-weight: 600; }
+  .info-list dd code { font-weight: 400; font-size: .92em; }
+  .state-badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700; text-transform: capitalize; }
+  .state-badge.active { background: var(--primary); color: #fff; }
+  .state-badge.inactive, .state-badge.failed, .state-badge.unknown { background: var(--text-muted); color: #fff; }
+
+  /* ---- backups list ---- */
+  .bk-item { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .75rem 0; border-bottom: 1px solid var(--box-border); }
+  .bk-item:last-child { border-bottom: 0; padding-bottom: 0; }
+  .bk-meta { flex: 1 1 160px; min-width: 0; }
+  .bk-ver { font-weight: 700; }
+  .bk-sub { color: var(--text-muted); font-size: .82rem; }
+  .bk-actions { display: flex; gap: .5rem; flex: none; }
+
+  /* ---- logs ---- */
+  .logbox {
+    background: var(--bg); border: 1px solid var(--box-border); border-radius: var(--radius-sm);
+    padding: .85rem; max-height: 60vh; overflow: auto; margin: 0; color: var(--text);
+    font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .78rem; line-height: 1.5;
+    white-space: pre-wrap; word-break: break-word;
+  }
 </style>
 </head>
 <body>
@@ -308,59 +393,141 @@
     </button>
   </header>
 
-  <!-- ===== current version + update suggestion ===== -->
-  <div class="card" id="statusCard">
-    <div class="card-head">
-      <h2>Installed version</h2>
-      <button class="btn ghost sm" id="backupBtn" title="Download a backup of the binary, database and config">Download backup</button>
+  <!-- ===================== UPDATE (home) ===================== -->
+  <section class="view" id="view-update">
+    <div class="card" id="statusCard">
+      <div class="card-head">
+        <h2>Installed version</h2>
+        <button class="btn ghost sm" id="backupBtn" title="Download a backup of the binary, database and config">Download backup</button>
+      </div>
+      <div id="statusBody"><span class="loading"><span class="spin"></span> Checking what's installed…</span></div>
+      <div id="updateAvail"></div>
     </div>
-    <div id="statusBody"><span class="loading"><span class="spin"></span> Checking what's installed…</span></div>
-    <div id="updateAvail"></div>
-  </div>
 
-  <!-- ===== all releases (collapsed by default) ===== -->
-  <div class="card">
-    <button class="section-toggle" id="allVersionsToggle" aria-expanded="false">
-      <span>Available versions</span>
-      <span class="muted-note" id="allVersionsNote"></span>
-      <span class="chev">▾</span>
-    </button>
-    <div id="releasesWrap" hidden>
-      <p class="muted">Choose any version to reinstall or go back to an older one.</p>
-      <div id="releasesBody"><span class="loading"><span class="spin"></span> Looking up versions on GitHub…</span></div>
-      <div class="btn-row" id="updateBar" style="margin-top:1rem; display:none;">
-        <button class="btn full" id="updateBtn" disabled>Select a version to update</button>
+    <div class="card">
+      <button class="section-toggle" id="allVersionsToggle" aria-expanded="false">
+        <span>Available versions</span>
+        <span class="muted-note" id="allVersionsNote"></span>
+        <span class="chev">▾</span>
+      </button>
+      <div id="releasesWrap" hidden>
+        <p class="muted">Choose any version to reinstall or go back to an older one.</p>
+        <div id="releasesBody"><span class="loading"><span class="spin"></span> Looking up versions on GitHub…</span></div>
+        <div class="btn-row" id="updateBar" style="margin-top:1rem; display:none;">
+          <button class="btn full" id="updateBtn" disabled>Select a version to update</button>
+        </div>
       </div>
     </div>
-  </div>
+  </section>
 
-  <!-- ===== custom binary upload ===== -->
-  <div class="card">
-    <h2>Custom binary</h2>
-    <p class="muted" id="uploadHint">Install your own evcc build — a binary or a <code>.tar.gz</code> release. The processor type is checked before anything is installed.</p>
-    <div class="upload-row">
-      <label class="file-label" id="fileLabel">
-        <input type="file" id="fileInput" />
-        <span class="pick">Choose file</span>
-        <span class="fn" id="fileName">No file selected</span>
-      </label>
-      <button class="btn" id="uploadBtn" disabled>Upload &amp; install</button>
+  <!-- ===================== UPLOAD ===================== -->
+  <section class="view" id="view-upload" hidden>
+    <div class="card">
+      <h2>Custom binary</h2>
+      <p class="muted" id="uploadHint">Install your own evcc build — a binary or a <code>.tar.gz</code> release. The processor type is checked before anything is installed.</p>
+      <div class="upload-row">
+        <label class="file-label" id="fileLabel">
+          <input type="file" id="fileInput" />
+          <span class="pick">Choose file</span>
+          <span class="fn" id="fileName">No file selected</span>
+        </label>
+        <button class="btn" id="uploadBtn" disabled>Upload &amp; install</button>
+      </div>
     </div>
-  </div>
+  </section>
 
-  <!-- ===== progress ===== -->
-  <div class="card" id="progressCard" style="display:none;">
-    <h2>Progress</h2>
-    <!-- evcc-style flow bar -->
-    <div class="site-progress" id="progressBar">
-      <div class="bar-fill" id="barFill"></div>
-      <span class="bar-label" id="barLabel"></span>
+  <!-- ===================== BACKUPS ===================== -->
+  <section class="view" id="view-backups" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>Full backup</h2>
+        <button class="btn ghost sm" id="fullBackupBtn">Download</button>
+      </div>
+      <p class="muted">A complete restore point — the binary, database and config — as a single <code>.tar.gz</code> you keep on your computer.</p>
     </div>
-    <div id="progressResult"></div>
-    <button class="notes-toggle" id="logToggle" hidden>Show details ▾</button>
-    <div class="log" id="log" hidden></div>
-  </div>
+    <div class="card">
+      <h2>Saved versions</h2>
+      <p class="muted">Backups made automatically before each change. Restore one to roll evcc back to that version.</p>
+      <div id="backupsList"><span class="loading"><span class="spin"></span> Loading…</span></div>
+    </div>
+  </section>
+
+  <!-- ===================== SYSTEM ===================== -->
+  <section class="view" id="view-system" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>System</h2>
+        <button class="btn ghost sm" id="sysRefresh">Refresh</button>
+      </div>
+      <div id="systemInfo"><span class="loading"><span class="spin"></span> Loading…</span></div>
+    </div>
+    <div class="card">
+      <h2>evcc service</h2>
+      <p class="muted">Control the evcc service on this device.</p>
+      <div class="btn-row" id="serviceRow">
+        <button class="btn" id="svcRestart">Restart evcc</button>
+        <button class="btn ghost" id="svcStop">Stop</button>
+        <button class="btn ghost" id="svcStart">Start</button>
+      </div>
+      <div id="serviceResult"></div>
+    </div>
+  </section>
+
+  <!-- ===================== LOGS ===================== -->
+  <section class="view" id="view-logs" hidden>
+    <div class="card">
+      <div class="card-head">
+        <h2>evcc logs</h2>
+        <div class="bk-actions">
+          <a class="btn ghost sm" id="logsDownload" href="/api/logs/download" download>Download all</a>
+          <button class="btn ghost sm" id="logsRefresh">Refresh</button>
+        </div>
+      </div>
+      <p class="muted">Latest lines below. <strong>Download all</strong> exports the complete journal as a <code>.txt.gz</code> — enable persistent logging on the device to keep the full history across reboots.</p>
+      <pre class="logbox" id="logBox">Loading…</pre>
+    </div>
+  </section>
+
+  <!-- ===================== PROGRESS (shown during/after an operation) ===================== -->
+  <section class="view" id="view-progress" hidden>
+    <div class="card">
+      <h2>Progress</h2>
+      <div class="site-progress" id="progressBar">
+        <div class="bar-fill" id="barFill"></div>
+        <span class="bar-label" id="barLabel"></span>
+      </div>
+      <div id="progressResult"></div>
+      <button class="notes-toggle" id="logToggle" hidden>Show details ▾</button>
+      <div class="log" id="log" hidden></div>
+    </div>
+  </section>
 </div>
+
+<!-- ===================== bottom tab bar ===================== -->
+<nav class="bottom-tab-bar" id="tabBar">
+  <div class="tabs">
+    <button class="tab-item active" data-view="update" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      <span class="tab-label">Update</span>
+    </button>
+    <button class="tab-item" data-view="upload" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+      <span class="tab-label">Upload</span>
+    </button>
+    <button class="tab-item" data-view="backups" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8"/><path d="M10 12h4"/></svg>
+      <span class="tab-label">Backups</span>
+    </button>
+    <button class="tab-item" data-view="system" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+      <span class="tab-label">System</span>
+    </button>
+    <button class="tab-item" data-view="logs" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+      <span class="tab-label">Logs</span>
+    </button>
+  </div>
+</nav>
 
 <!-- ===== confirm modal ===== -->
 <div class="backdrop" id="backdrop">
@@ -592,7 +759,7 @@ function renderSuggestion() {
   btn.onclick = () => {
     selectedTag = best.tag;
     openConfirm(fresh ? "Install evcc?" : "Update evcc?",
-      `evcc will be ${fresh ? "installed as" : "updated to"} version ${best.tag}.`, runUpdate);
+      `evcc will be ${fresh ? "installed as" : "updated to"} version ${best.tag}.`, runUpdate, true);
   };
   wrap.appendChild(txt);
   wrap.appendChild(btn);
@@ -672,30 +839,36 @@ function downloadBackup() {
   a.remove();
   backupDownloaded = true;
   refreshGate();
-  // brief feedback on the status-card button
-  const b = $("#backupBtn"), t = "Download backup";
-  b.textContent = "Preparing backup…";
-  setTimeout(() => { b.textContent = t; }, 2500);
+  // brief feedback on the trigger button
+  const b = $("#backupBtn");
+  if (b) { b.textContent = "Preparing backup…"; setTimeout(() => { b.textContent = "Download backup"; }, 2500); }
 }
 // confirm is only allowed once a backup has been downloaded this round
+let gateRequired = false;
 function refreshGate() {
+  if (!gateRequired) { $("#confirmBtn").disabled = false; return; }
   $("#confirmBtn").disabled = !backupDownloaded;
   $("#gateOk").hidden = !backupDownloaded;
   $("#modalBackupBtn").textContent = backupDownloaded ? "⬇ Download backup again" : "⬇ Download backup first";
 }
 $("#backupBtn").onclick = downloadBackup;
+$("#fullBackupBtn").onclick = downloadBackup;
 $("#modalBackupBtn").onclick = downloadBackup;
 
-// generic confirm dialog: stores the callback to run on "Yes, continue"
+// generic confirm dialog: stores the callback to run on "Yes, continue".
+// requireBackup gates the confirm behind a mandatory backup download.
 let confirmCallback = null;
-function openConfirm(title, text, cb) {
+function openConfirm(title, text, cb, requireBackup) {
+  gateRequired = !!requireBackup;
   $("#confirmTitle").textContent = title;
   $("#confirmText").textContent = text;
   confirmCallback = cb;
-  refreshGate(); // require a backup before "Yes, continue" is enabled
+  $(".backup-gate").hidden = !gateRequired;
+  refreshGate();
   $("#backdrop").classList.add("open");
+  document.body.classList.add("modal-open");
 }
-function closeConfirm() { $("#backdrop").classList.remove("open"); confirmCallback = null; }
+function closeConfirm() { $("#backdrop").classList.remove("open"); document.body.classList.remove("modal-open"); confirmCallback = null; }
 $("#cancelBtn").onclick = closeConfirm;
 $("#backdrop").onclick = (e) => { if (e.target === $("#backdrop")) closeConfirm(); };
 $("#confirmBtn").onclick = () => { const cb = confirmCallback; closeConfirm(); if (cb) cb(); };
@@ -707,7 +880,7 @@ $("#updateBtn").onclick = () => {
   let title = "Update evcc?", msg = `evcc will be changed to version ${selectedTag}.`;
   if (same) { title = "Reinstall evcc?"; msg = `evcc version ${selectedTag} will be reinstalled.`; }
   else if (down) { title = "Downgrade evcc?"; msg = `This will move evcc back to the older version ${selectedTag}.`; }
-  openConfirm(title, msg, runUpdate);
+  openConfirm(title, msg, runUpdate, true);
 };
 
 // ---- custom binary upload ----
@@ -721,7 +894,7 @@ $("#uploadBtn").onclick = () => {
   const f = $("#fileInput").files[0];
   if (!f) return;
   openConfirm("Install this binary?",
-    `evcc will be replaced with the uploaded file “${f.name}”.`, uploadBinary);
+    `evcc will be replaced with the uploaded file “${f.name}”.`, uploadBinary, true);
 };
 
 const ICONS = { info: "•", ok: "✓", error: "✕", done: "✓" };
@@ -802,7 +975,7 @@ function beginProgress() {
   updating = true;
   $("#updateBtn").disabled = true;
   $("#uploadBtn").disabled = true;
-  $("#progressCard").style.display = "block";
+  showView("progress"); // dedicated progress view (works from any tab)
   $("#log").innerHTML = "";
   $("#progressResult").innerHTML = "";
   $("#logToggle").hidden = false;
@@ -881,9 +1054,6 @@ async function uploadBinary() {
   await loadStatus();
 }
 
-// ---------------------------------------------------------------------------
-// go
-// ---------------------------------------------------------------------------
 // collapsible "All versions" section
 $("#allVersionsToggle").onclick = () => {
   const t = $("#allVersionsToggle");
@@ -892,6 +1062,165 @@ $("#allVersionsToggle").onclick = () => {
   $("#releasesWrap").hidden = open;
 };
 
+// ---------------------------------------------------------------------------
+// tab navigation
+// ---------------------------------------------------------------------------
+function showView(name) {
+  document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== "view-" + name; });
+  document.querySelectorAll(".tab-item").forEach((t) => t.classList.toggle("active", t.dataset.view === name));
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll(".tab-item").forEach((tab) => {
+  tab.onclick = () => {
+    if (updating) return; // locked during an operation
+    const v = tab.dataset.view;
+    showView(v);
+    if (v === "backups") loadBackups();
+    else if (v === "system") loadSystem();
+    else if (v === "logs") loadLogs();
+  };
+});
+
+// ---------------------------------------------------------------------------
+// Backups tab
+// ---------------------------------------------------------------------------
+async function loadBackups() {
+  const host = $("#backupsList");
+  host.innerHTML = '<span class="loading"><span class="spin"></span> Loading…</span>';
+  try {
+    const data = await (await fetch("/api/backups")).json();
+    const list = data.backups || [];
+    host.innerHTML = "";
+    if (!list.length) {
+      host.appendChild(el("p", "muted", "No saved backups yet. One is created automatically before each update."));
+      return;
+    }
+    list.forEach((b) => host.appendChild(renderBackup(b)));
+  } catch (e) {
+    host.innerHTML = "";
+    host.appendChild(banner("error", "Couldn't load backups.", "The updater service didn't answer.", "Reload the page."));
+  }
+}
+function fmtSize(n) {
+  if (n >= 1 << 20) return (n / (1 << 20)).toFixed(1) + " MB";
+  if (n >= 1 << 10) return (n / (1 << 10)).toFixed(0) + " KB";
+  return n + " B";
+}
+function renderBackup(b) {
+  const row = el("div", "bk-item");
+  const meta = el("div", "bk-meta");
+  meta.innerHTML = `<div class="bk-ver">${esc(b.version || b.name)}</div>` +
+    `<div class="bk-sub">${esc(relTime(b.modified))} · ${fmtSize(b.size)}</div>`;
+  const actions = el("div", "bk-actions");
+  const dl = el("a", "btn ghost sm", "Download");
+  dl.href = "/api/backups/get?name=" + encodeURIComponent(b.name);
+  dl.setAttribute("download", "");
+  const restore = el("button", "btn sm", "Restore");
+  restore.onclick = () => {
+    openConfirm("Restore this backup?",
+      `evcc will be rolled back to ${b.version || b.name}. A backup of the current version is saved first.`,
+      () => runRestore(b.name), false);
+  };
+  actions.appendChild(dl);
+  actions.appendChild(restore);
+  row.appendChild(meta);
+  row.appendChild(actions);
+  return row;
+}
+async function runRestore(name) {
+  if (updating) return;
+  beginProgress();
+  let ok = false;
+  try {
+    const resp = await fetch("/api/restore", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    ok = await streamProgress(resp);
+  } catch (e) {
+    logLine({ level: "error", msg: "The connection to the updater was lost.", hint: "Reload the page to see the current version." });
+  }
+  updating = false;
+  if (ok) $("#progressResult").appendChild(banner("ok", "All done!", "evcc has been restored and restarted.", ""));
+  else { $("#progressResult").appendChild(banner("warn", "The restore did not complete.", "Don't worry — the previous version was kept and put back.", "See the details below.")); setLog(true); }
+  document.body.classList.remove("busy");
+  await loadStatus();
+}
+
+// ---------------------------------------------------------------------------
+// System tab
+// ---------------------------------------------------------------------------
+async function loadSystem() {
+  const host = $("#systemInfo");
+  host.innerHTML = '<span class="loading"><span class="spin"></span> Loading…</span>';
+  try {
+    const s = await (await fetch("/api/system")).json();
+    const yn = (b) => (b ? "" : ' <span class="bk-sub">(not present)</span>');
+    const rows = [
+      ["evcc version", s.installed ? esc(s.evccVersion) + (s.evccCommit ? ` <span class="bk-sub">${esc(s.evccCommit)}</span>` : "") : "not installed"],
+      ["Service", `<span class="state-badge ${esc(s.serviceState)}">${esc(s.serviceState)}</span> <code>${esc(s.service)}</code>`],
+      ["Device", `<code>${esc(s.arch)}</code>`],
+      ["Binary", `<code>${esc(s.binaryPath)}</code>`],
+      ["Database", `<code>${esc(s.dbPath)}</code>${yn(s.dbExists)}`],
+      ["Config", `<code>${esc(s.configPath)}</code>${yn(s.configExists)}`],
+      ["Updater", `v${esc(s.updaterVersion)}`],
+    ];
+    const dl = el("dl", "info-list");
+    rows.forEach(([k, v]) => { dl.appendChild(el("dt", null, esc(k))); dl.appendChild(el("dd", null, v)); });
+    host.innerHTML = "";
+    host.appendChild(dl);
+  } catch (e) {
+    host.innerHTML = "";
+    host.appendChild(banner("error", "Couldn't load system info.", "The updater service didn't answer.", "Reload the page."));
+  }
+}
+function serviceAction(action, label) {
+  openConfirm(`${label} evcc?`, `The evcc service will be ${action === "restart" ? "restarted" : action + "ped"}.`,
+    () => runService(action), false);
+}
+async function runService(action) {
+  const row = $("#serviceRow"), res = $("#serviceResult");
+  row.querySelectorAll("button").forEach((b) => (b.disabled = true));
+  res.innerHTML = `<p class="muted" style="margin:1rem 0 0;"><span class="spin"></span> Working…</p>`;
+  try {
+    const r = await (await fetch("/api/service", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    })).json();
+    res.innerHTML = "";
+    if (r.error) res.appendChild(banner("error", "That didn't work.", r.error, r.hint));
+    else res.appendChild(banner("ok", "Done.", `evcc service is now ${r.state}.`, ""));
+  } catch (e) {
+    res.innerHTML = "";
+    res.appendChild(banner("error", "That didn't work.", "The updater service didn't answer.", "Try again."));
+  }
+  row.querySelectorAll("button").forEach((b) => (b.disabled = false));
+  loadSystem();
+}
+$("#sysRefresh").onclick = loadSystem;
+$("#svcRestart").onclick = () => serviceAction("restart", "Restart");
+$("#svcStop").onclick = () => serviceAction("stop", "Stop");
+$("#svcStart").onclick = () => serviceAction("start", "Start");
+
+// ---------------------------------------------------------------------------
+// Logs tab
+// ---------------------------------------------------------------------------
+async function loadLogs() {
+  const box = $("#logBox");
+  box.textContent = "Loading…";
+  try {
+    const r = await (await fetch("/api/logs")).json();
+    box.textContent = r.error ? (r.error + "\n" + (r.hint || "")) : (r.logs || "(no log output)");
+    box.scrollTop = box.scrollHeight;
+  } catch (e) {
+    box.textContent = "Couldn't reach the updater service.";
+  }
+}
+$("#logsRefresh").onclick = loadLogs;
+
+// ---------------------------------------------------------------------------
+// go
+// ---------------------------------------------------------------------------
 (async function () {
   await loadStatus();
   await loadReleases();

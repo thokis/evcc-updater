@@ -33,6 +33,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 )
@@ -50,6 +51,9 @@ const defaultBackupDir = "/var/lib/evcc-updater/backups"
 // and no --binary was given. This matches the path used by the evcc Debian
 // package and its bundled systemd service (ExecStart=/usr/bin/evcc).
 const defaultInstallPath = "/usr/bin/evcc"
+
+// updaterVersion is this tool's own version, shown on the System tab.
+const updaterVersion = "1.0.0"
 
 // config holds everything the operator can tune at startup. Sensible defaults
 // mean that on a typical systemd install you can just run the binary with no
@@ -113,6 +117,13 @@ func main() {
 	mux.HandleFunc("/api/update", handleUpdate)
 	mux.HandleFunc("/api/upload", handleUpload)
 	mux.HandleFunc("/api/backup", handleBackup)
+	mux.HandleFunc("/api/backups", handleBackupsList)
+	mux.HandleFunc("/api/backups/get", handleBackupDownload)
+	mux.HandleFunc("/api/restore", handleRestore)
+	mux.HandleFunc("/api/system", handleSystem)
+	mux.HandleFunc("/api/logs", handleLogs)
+	mux.HandleFunc("/api/logs/download", handleLogsDownload)
+	mux.HandleFunc("/api/service", handleServiceAction)
 
 	log.Printf("evcc-updater listening on %s", cfg.Listen)
 	log.Printf("  evcc binary : %s", orNone(cfg.BinaryPath))
@@ -464,6 +475,203 @@ func writeTarFile(tw *tar.Writer, name, path string) error {
 	}
 	_, err = io.Copy(tw, f)
 	return err
+}
+
+// streamSetup switches the response into newline-delimited JSON streaming mode
+// and returns an emit func used by update/upload/restore to push live progress.
+func streamSetup(w http.ResponseWriter) (func(progressEvent), bool) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		return nil, false
+	}
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.WriteHeader(http.StatusOK)
+	enc := json.NewEncoder(w)
+	return func(ev progressEvent) { enc.Encode(ev); flusher.Flush() }, true
+}
+
+type backupInfo struct {
+	Name     string    `json:"name"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	Version  string    `json:"version"`
+}
+
+// handleBackupsList returns the binary backups saved in the backup directory.
+func handleBackupsList(w http.ResponseWriter, r *http.Request) {
+	entries, _ := os.ReadDir(cfg.BackupDir)
+	list := []backupInfo{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		fi, err := e.Info()
+		if err != nil {
+			continue
+		}
+		ver := ""
+		if strings.HasPrefix(e.Name(), "evcc-") {
+			// names look like evcc-<version>-<YYYYMMDD>-<HHMMSS>
+			parts := strings.SplitN(strings.TrimPrefix(e.Name(), "evcc-"), "-", 2)
+			if len(parts) > 0 {
+				ver = parts[0]
+			}
+		}
+		list = append(list, backupInfo{e.Name(), fi.Size(), fi.ModTime(), ver})
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Modified.After(list[j].Modified) })
+	writeJSON(w, http.StatusOK, map[string]any{"backups": list, "dir": cfg.BackupDir})
+}
+
+// backupPathFor safely resolves a backup file name to a path inside the backup
+// directory, rejecting anything with path separators (traversal guard).
+func backupPathFor(name string) (string, bool) {
+	base := filepath.Base(name)
+	if base != name || base == "" || base == "." || base == ".." {
+		return "", false
+	}
+	return filepath.Join(cfg.BackupDir, base), true
+}
+
+func handleBackupDownload(w http.ResponseWriter, r *http.Request) {
+	path, ok := backupPathFor(r.URL.Query().Get("name"))
+	if !ok || !fileExists(path) {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", filepath.Base(path)))
+	http.ServeFile(w, r, path)
+}
+
+// handleRestore reinstalls a previously saved backup binary, streaming progress.
+func handleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		writeJSON(w, http.StatusBadRequest, newUserError("No backup was selected.", "Pick a backup from the list and try again."))
+		return
+	}
+	path, ok := backupPathFor(body.Name)
+	if !ok || !fileExists(path) {
+		writeJSON(w, http.StatusOK, newUserError("That backup no longer exists.", "Reload the page to refresh the list."))
+		return
+	}
+
+	emit, ok := streamSetup(w)
+	if !ok {
+		writeErr(w, newUserError("Your browser can't show live progress.", "Try a different browser."))
+		return
+	}
+	emit(progressEvent{Step: "check", Msg: "Checking the backup matches this device…", Level: "info"})
+	if err := validateArch(path); err != nil {
+		emit(progressEvent{Step: "check", Msg: err.(*userError).Message, Level: "error", Hint: err.(*userError).Hint})
+		return
+	}
+	emit(progressEvent{Step: "check", Msg: "Backup is valid for this device.", Level: "ok"})
+	installNewBinary(r.Context(), path, emit)
+}
+
+// handleSystem reports device/install details for the System tab.
+func handleSystem(w http.ResponseWriter, r *http.Request) {
+	v, verr := currentVersion()
+	resp := map[string]any{
+		"updaterVersion": updaterVersion,
+		"installed":      verr == nil,
+		"arch":           cfg.Arch,
+		"binaryPath":     cfg.BinaryPath,
+		"dbPath":         cfg.DBPath,
+		"dbExists":       fileExists(cfg.DBPath),
+		"configPath":     cfg.ConfigPath,
+		"configExists":   fileExists(cfg.ConfigPath),
+		"service":        cfg.Service,
+		"serviceState":   serviceState(),
+		"repo":           cfg.Repo,
+	}
+	if verr == nil {
+		resp["evccVersion"] = v.Version
+		resp["evccCommit"] = v.Commit
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleLogs returns the last lines of the evcc service journal.
+func handleLogs(w http.ResponseWriter, r *http.Request) {
+	var name string
+	var args []string
+	if cfg.Sudo {
+		name, args = "sudo", []string{"-n", "journalctl", "-u", cfg.Service, "-n", "60", "--no-pager"}
+	} else {
+		name, args = "journalctl", []string{"-u", cfg.Service, "-n", "60", "--no-pager"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
+	if err != nil && strings.TrimSpace(string(out)) == "" {
+		writeJSON(w, http.StatusOK, newUserError("Couldn't read evcc's logs.", "journalctl may not be available, or this tool lacks permission."))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"logs": string(out)})
+}
+
+// handleLogsDownload streams the COMPLETE evcc journal as a gzipped text file.
+// With persistent journald on the device this is the entire history, not just
+// the current session (which is all the evcc UI itself exposes).
+func handleLogsDownload(w http.ResponseWriter, r *http.Request) {
+	base := []string{"-u", cfg.Service, "--no-pager", "-o", "short-iso"}
+	var name string
+	var args []string
+	if cfg.Sudo {
+		name, args = "sudo", append([]string{"-n", "journalctl"}, base...)
+	} else {
+		name, args = "journalctl", base
+	}
+	ts := time.Now().Format("20060102-150405")
+	fname := fmt.Sprintf("evcc-%s-logs-%s.txt.gz", cfg.Service, ts)
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", fname))
+
+	gz := gzip.NewWriter(w)
+	defer gz.Close()
+	// Stream journalctl straight into the gzip writer; large journals never
+	// buffer in memory. stderr goes into the file too so any error is visible.
+	cmd := exec.CommandContext(r.Context(), name, args...)
+	cmd.Stdout = gz
+	cmd.Stderr = gz
+	if err := cmd.Run(); err != nil {
+		log.Printf("logs download: %v", err)
+	}
+}
+
+// handleServiceAction runs systemctl restart/stop/start on the evcc service.
+func handleServiceAction(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Action string `json:"action"`
+	}
+	json.NewDecoder(r.Body).Decode(&body)
+	switch body.Action {
+	case "restart", "stop", "start":
+	default:
+		writeJSON(w, http.StatusBadRequest, newUserError("Unknown action.", ""))
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := systemctl(ctx, body.Action); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": serviceState()})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -972,13 +1180,26 @@ func extractBinary(archive string) (string, error) {
 	return "", newUserError("The update didn't contain an evcc program.", "Pick a different version and try again.")
 }
 
-func systemctl(ctx context.Context, action string) error {
-	name := "systemctl"
-	args := []string{action, cfg.Service}
+// systemctlCmd builds a systemctl invocation, prefixing sudo when configured.
+func systemctlCmd(args ...string) (string, []string) {
 	if cfg.Sudo {
-		name = "sudo"
-		args = append([]string{"-n", "systemctl"}, action, cfg.Service)
+		return "sudo", append([]string{"-n", "systemctl"}, args...)
 	}
+	return "systemctl", args
+}
+
+// serviceState returns the unit's state ("active", "inactive", "failed", …).
+func serviceState() string {
+	name, args := systemctlCmd("is-active", cfg.Service)
+	out, _ := exec.Command(name, args...).CombinedOutput()
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return s
+	}
+	return "unknown"
+}
+
+func systemctl(ctx context.Context, action string) error {
+	name, args := systemctlCmd(action, cfg.Service)
 	out, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
 	if err == nil {
 		return nil
