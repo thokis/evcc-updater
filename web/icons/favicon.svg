@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- exact evcc favicon (native 32x32 transparent bolt) -->
-  <image x="0" y="0" width="32" height="32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAABKUlEQVR4AWMY0mAUjAL+e84z+e853cXAd53KaW650G0HGaBFv4H4Pxr+yn3PWZzmDhC459yExfL/fHcde2kf9ldD2YCWPR8w3/PdcY7A5nv+O049dEl8fHedDg2Y7wXvOesNqO+Blk3H4oDPvDcdRGhuucgNa16gZR+xOOA2EHfA8T3nEBolPqdckIUE8F9QNFHf9v8MjMB4vkaEA5bSxPdAy52IsPyHwH0HBRqV+06pQAtWoeEbaA6YBlNPrxyxDMnyjzy3bUXp7YCziDrAqZ5O1iISJdDiL1AHPBe96sBDV/uFbzpJw31/zykHn1pa54rbDGeMWUFi9I7/TGjcR6LL0atGnAB0wBlQWhig9qDjdmCZ7zqgDVKGAQO3PdkFbrsYUsOoUTAKAC3iF6+hpVkSAAAAAElFTkSuQmCC"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <!-- evcc's exact favicon bolt (48px frame from favicon.ico, fills the canvas like the original) -->
+  <image x="0" y="0" width="48" height="48" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAADQElEQVR4nL1Zz0tUURT+zh0HK3Jm+kUUhM2YTdCiRRJtjMnIiNq2qFXQDyhoES1KKNTKNpG7Ammb2o9/ICh1xEWbpKiFgY5OJBQU5YyRqfPeaWHZ1Px6575759vNe+e73/3OPffd894QLGL1ePOGQCCYkHBcct/ORpPvvMbXiGclQEAFL4FxWUDJKUftkGgo4Zy8YyqxAsApCYWBB5nGwZSEY81AiNUxAOsFlBy5uCnVsWaAXDoviWfiXmn2AUt7IJxKNAG8V0DJkUM3dLQsbeLAOYA9RzNxb7ZxSJx9wEIJhT4cWgvwcQFFO/uABQNqIXcSwEqv8UzUp1P7y3q6xKLgDsVgyebNwXW0sw8YNhBKjbQCaPAaz0R92W3JCT+aZleAqpt9wKCBcLo1SsARr/HE6PebfcDkCji5s4Lxci7c6yZkzRhY6ntOew03lX3AkAFh32Ms+4AhA5K+h4CHprL/ezx/iEzu38VMr73GM6idiMdK3a/6Cw0zLkjiCdxZpk2aD0DFJeP5KqGlvodO+BkjHwzcm4kNvpdwfBmQ9j0VkOGce0s8B205ed9THoTbs/HkFylN20AoPXwQgr6nAqbrgnPdOkT9FXBkr4wV0DW95cWcDlHLQDjdGiXCUR1uARhjmdi6+7p0vRVwnDPa3MIZtIOeOLp0rYNsVbp5U3ChtuLThxXvIeL+MuqvMtF9TaAOV2cegOZB9mPryEcvceHJlpZy7/ZEfNHP5AGbX+YAwEXpU5X46Ux0aNivhFUDTCUNuApK8s20JKx+3CVge/Hr3P8tNvjGhIa9FXi5OwggVuTOPBRfNSVjzUDdmkgUQPD/60TUMxNNpk3pWDNQQ1ys/rPOov8vEfmwZsBF4QZmoFunYSsHe3ug8BH6qfane8e0jD0D9O8TiAldn3cmv5uWsXkO5K/ARPZrpseGiBUDkalEBMDGP7+Z6RqaRhdtaFkx4LLKL5/RbMPAIxs6gL0S+ls+RG0gwd81QlgxoJZbCH6eiQ08s6GRp2UezIgDYDCu2Bg/H7aauTiIH2cahkYtjb8M8yvAHQpAPVSwzfjY1UBksqU+nDpwt1p6xkvIcWgzU6DT9LjVw/jh2mrK/QKdqf6pHyQvpgAAAABJRU5ErkJggg=="/>
   <!-- "update" badge: up arrow, top-right; visible on light & dark tab bars -->
-  <circle cx="24" cy="7" r="6" fill="#fff" stroke="#0ba631" stroke-width="1.4"/>
-  <path fill="#0ba631" d="M24 3.4 l3.2 3.5 H25.3 v2.8 h-2.6 V6.9 H20.8 z"/>
+  <circle cx="38" cy="10" r="9" fill="#fff" stroke="#0ba631" stroke-width="2"/>
+  <path fill="#0ba631" d="M38 5 l4.6 5 H40.3 v4 h-4.6 V10 H33.4 z"/>
 </svg>
