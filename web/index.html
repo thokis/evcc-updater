@@ -7,7 +7,7 @@
 <link rel="icon" type="image/svg+xml" href="/icons/favicon.svg" />
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 <link rel="manifest" href="/icons/manifest.webmanifest" />
-<meta name="theme-color" content="#010322" />
+<meta name="theme-color" content="#f3f3f7" />
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -633,11 +633,16 @@ function vcmp(a, b) {
   const isDark = () =>
     root.classList.contains("dark") ||
     (!root.classList.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches);
+  // keep the browser/system UI (incl. the bottom gesture bar) matched to the theme
+  const applyThemeColor = () =>
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", isDark() ? "#010322" : "#f3f3f7");
+  applyThemeColor();
   $("#themeBtn").onclick = () => {
     const next = isDark() ? "light" : "dark";
     root.classList.remove("dark", "light");
     root.classList.add(next);
     localStorage.setItem("evcc-updater-theme", next);
+    applyThemeColor();
   };
 })();
 
