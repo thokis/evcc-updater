@@ -385,10 +385,10 @@
   .info-list dt { color: var(--text-muted); white-space: nowrap; }
   .info-list dd { margin: 0; word-break: break-all; font-weight: 600; }
   .info-list dd code { font-weight: 400; font-size: .92em; }
-  .state-badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700; text-transform: capitalize; background: var(--text-muted); color: #fff; }
-  .state-badge.active { background: var(--primary); }   /* running → green */
-  .state-badge.failed { background: var(--danger); }    /* failed → red */
-  /* inactive / unknown / other → grey (the default above) */
+  /* service-state coloring on the service-file text */
+  .info-list code.svc { font-weight: 700; color: var(--text-muted); } /* inactive/stopped/other → grey */
+  .info-list code.svc.active { color: var(--primary); }                /* running → green */
+  .info-list code.svc.failed { color: var(--danger); }                 /* failed → red */
 
   /* ---- backups list ---- */
   .bk-item { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; padding: .75rem 0; border-bottom: 1px solid var(--box-border); }
@@ -1149,7 +1149,7 @@ async function loadSystem() {
     const yn = (b) => (b ? "" : ' <span class="bk-sub">(not present)</span>');
     const rows = [
       ["evcc version", s.installed ? esc(s.evccVersion) + (s.evccCommit ? ` <span class="bk-sub">${esc(s.evccCommit)}</span>` : "") : "not installed"],
-      ["Service", `<span class="state-badge ${esc(s.serviceState || "unknown")}">${esc(s.serviceState || "unknown")}</span> <code>${esc(s.serviceFile || s.service)}</code>`],
+      ["Service", `<code class="svc ${esc(s.serviceState || "unknown")}" title="${esc(s.serviceState || "unknown")}">${esc(s.serviceFile || s.service)}</code>`],
       ["Device", `<code>${esc(s.arch)}</code>`],
       ["Binary", `<code>${esc(s.binaryPath)}</code>`],
       ["Database", `<code>${esc(s.dbPath)}</code>${yn(s.dbExists)}`],
