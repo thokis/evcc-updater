@@ -345,13 +345,11 @@
   .view[hidden] { display: none; }
 
   /* ---- bottom tab bar (matches evcc BottomTabs) ---- */
+  /* solid (opaque) so it matches the system gesture-bar color exactly */
   .bottom-tab-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 1030;
     background: var(--tab-bg); border-top: 1px solid var(--tab-border);
     box-shadow: 0 -1px 6px rgba(147, 148, 158, .25);
-  }
-  @supports (backdrop-filter: blur(20px)) {
-    .bottom-tab-bar { background: color-mix(in srgb, var(--tab-bg) 60%, transparent); backdrop-filter: blur(20px); }
   }
   .bottom-tab-bar .tabs { width: 100%; margin: 0 auto; display: flex; align-items: stretch; }
   /* mobile-first: icon over label (column); icon beside label at md+ — matches evcc */
