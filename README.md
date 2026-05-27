@@ -75,6 +75,21 @@ GOOS=linux GOARCH=arm GOARM=6 go build -o evcc-updater-armv6 .
 
 Copy the matching binary to the device.
 
+### Deploy script
+
+`deploy.sh` builds for the device and pushes it over SSH in one step:
+
+```sh
+./deploy.sh                      # build arm64, push to the default host, restart
+HOST=pi@10.99.99.1 ./deploy.sh   # different host (e.g. the provisioning IP)
+ARCH=arm GOARM=6 ./deploy.sh     # 32-bit Pi (Zero/1/2)
+./deploy.sh --setup              # first-time: also install + enable the systemd unit
+```
+
+It `go vet`s, cross-compiles, scps the binary, installs it to
+`/usr/local/bin/evcc-updater`, restarts the service, and prints a health check.
+Override `HOST`, `ARCH`, `GOARM`, `SERVICE`, `PORT` via env vars.
+
 ## Run
 
 ```sh
