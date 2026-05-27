@@ -1,0 +1,49 @@
+version: 2
+project_name: evcc-updater
+
+builds:
+  - id: evcc-updater
+    main: .
+    binary: evcc-updater
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.updaterVersion={{ .Version }}
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+      - arm
+    goarm:
+      - "6"
+
+# publish bare binaries (no archive) so end users can curl them directly.
+# names match the device arch tokens: evcc-updater_linux-arm64, _linux-armv6, _linux-amd64
+archives:
+  - id: bin
+    formats: [binary]
+    name_template: "{{ .ProjectName }}_{{ .Os }}-{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}"
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ .Tag }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore"
+      - "^ci"
+
+release:
+  github:
+    owner: thokis
+    name: evcc-updater
+  draft: false

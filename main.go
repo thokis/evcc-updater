@@ -55,7 +55,7 @@ const defaultBackupDir = "/var/lib/evcc-updater/backups"
 const defaultInstallPath = "/usr/bin/evcc"
 
 // updaterVersion is this tool's own version, shown on the System tab.
-const updaterVersion = "1.0.0"
+var updaterVersion = "dev" // overridden at build time via -ldflags (goreleaser)
 
 // config holds everything the operator can tune at startup. Sensible defaults
 // mean that on a typical systemd install you can just run the binary with no

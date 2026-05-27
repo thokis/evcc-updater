@@ -57,7 +57,30 @@ A bottom tab bar (evcc-style) with four tabs; the URL reflects the active tab
 - Looks like evcc: embedded Montserrat font, evcc green, light/dark theme,
   responsive bottom nav (icon-over-label on mobile, beside it at ≥768px).
 
+## Install (prebuilt binary)
+
+Each version tag is built by CI and published as a GitHub Release, so you can
+grab a binary for your device with `curl` — no clone, no toolchain:
+
+```sh
+# pick your device's arch: linux-arm64 (Pi 3/4/5 64-bit) | linux-armv6 (Pi Zero/1/2) | linux-amd64
+ARCH=linux-arm64
+curl -fsSL "https://github.com/thokis/evcc-updater/releases/latest/download/evcc-updater_${ARCH}" -o evcc-updater
+chmod +x evcc-updater
+sudo install -m755 evcc-updater /usr/local/bin/evcc-updater
+
+# first-time service install:
+curl -fsSL https://raw.githubusercontent.com/thokis/evcc-updater/main/packaging/evcc-updater.service \
+  | sudo tee /etc/systemd/system/evcc-updater.service >/dev/null
+sudo systemctl daemon-reload && sudo systemctl enable --now evcc-updater
+```
+
+Then open `http://<device-ip>:7071`. Verify checksums against `checksums.txt`
+on the release if you like.
+
 ## Build
+
+(Only needed for development — end users should use the prebuilt binary above.)
 
 Native:
 
