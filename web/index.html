@@ -631,9 +631,9 @@ function vcmp(a, b) {
   const isDark = () =>
     root.classList.contains("dark") ||
     (!root.classList.contains("light") && matchMedia("(prefers-color-scheme: dark)").matches);
-  // match the system/gesture bar to the page background, like evcc (#020318 ~ our #010322)
+  // match the system/gesture bar to the (now opaque) navbar background --tab-bg
   const applyThemeColor = () =>
-    document.querySelector('meta[name="theme-color"]').setAttribute("content", isDark() ? "#010322" : "#f3f3f7");
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", isDark() ? "#28293e" : "#f3f3f7");
   applyThemeColor();
   $("#themeBtn").onclick = () => {
     const next = isDark() ? "light" : "dark";
