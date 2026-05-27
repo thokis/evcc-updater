@@ -14,6 +14,8 @@ runtime, no dependencies, no database. Drop it onto a Raspberry Pi and run.
 The UI is matched closely to evcc's own look (Montserrat, brand green, bottom
 tab bar, light/dark) so it feels familiar.
 
+![evcc Updater — dark and light](docs/screenshot.png)
+
 ## Why Go?
 
 evcc itself is written in Go, so this tool cross-compiles to a single static
