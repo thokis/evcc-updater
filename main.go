@@ -68,8 +68,9 @@ type config struct {
 	Sudo       bool   // prefix systemctl calls with sudo
 	Arch       string // release asset arch token, e.g. "linux-amd64"
 	Repo       string // GitHub "owner/name" to fetch releases from
-	DBPath     string // evcc database file, included in downloadable backups
-	ConfigPath string // evcc config yaml, included in downloadable backups
+	DBPath      string // evcc database file, included in downloadable backups
+	ConfigPath  string // evcc config yaml, included in downloadable backups
+	KeepBackups int    // max binary backups to retain (oldest pruned); 0 = unlimited
 }
 
 var cfg config
@@ -96,6 +97,7 @@ func main() {
 	flag.StringVar(&cfg.Repo, "repo", "evcc-io/evcc", "GitHub repository to fetch releases from")
 	flag.StringVar(&cfg.DBPath, "db", "", "path to the evcc database (auto-detected if empty)")
 	flag.StringVar(&cfg.ConfigPath, "config", "", "path to the evcc config yaml (auto-detected if empty)")
+	flag.IntVar(&cfg.KeepBackups, "keep-backups", 5, "max binary backups to keep (oldest auto-removed); 0 = unlimited")
 	sudo := flag.Bool("sudo", os.Geteuid() != 0, "prefix systemctl calls with sudo (default: on unless running as root)")
 	flag.Parse()
 	cfg.Sudo = *sudo
@@ -1333,7 +1335,42 @@ func backupBinary() (string, error) {
 	if err := copyFile(cfg.BinaryPath, dst, 0o755); err != nil {
 		return "", newUserError("Couldn't save a backup of the current version.", "Check that there is free disk space and that this tool has the right permissions.")
 	}
+	pruneBackups()
 	return dst, nil
+}
+
+// pruneBackups keeps only the newest cfg.KeepBackups binary backups, deleting
+// the oldest beyond that. Only auto-created "evcc-*" files are considered.
+func pruneBackups() {
+	if cfg.KeepBackups <= 0 {
+		return // unlimited
+	}
+	entries, err := os.ReadDir(cfg.BackupDir)
+	if err != nil {
+		return
+	}
+	type bk struct {
+		path string
+		mod  time.Time
+	}
+	var backups []bk
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "evcc-") {
+			continue
+		}
+		if fi, err := e.Info(); err == nil {
+			backups = append(backups, bk{filepath.Join(cfg.BackupDir, e.Name()), fi.ModTime()})
+		}
+	}
+	if len(backups) <= cfg.KeepBackups {
+		return
+	}
+	sort.Slice(backups, func(i, j int) bool { return backups[i].mod.After(backups[j].mod) }) // newest first
+	for _, b := range backups[cfg.KeepBackups:] {
+		if err := os.Remove(b.path); err != nil {
+			log.Printf("prune backup %s: %v", b.path, err)
+		}
+	}
 }
 
 // installBinary atomically swaps the new binary in. It writes next to the
