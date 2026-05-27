@@ -212,5 +212,22 @@ start → verify → rollback flow.
   architecture (ELF machine type) before they're installed.
 - Operation state lives in memory: it survives a browser refresh, but not the
   updater process restarting (which doesn't happen during an evcc update).
-- Backups are never deleted automatically; prune `--backup-dir` yourself if
-  space is tight.
+- Old binary backups are pruned automatically to the newest `--keep-backups`
+  (default 5); set it to `0` to keep all.
+
+## License & credits
+
+evcc-updater is licensed under the [MIT License](LICENSE) — the **same license
+as evcc**, so there is no licensing conflict.
+
+This is an **unofficial** companion tool. It is **not affiliated with, nor
+endorsed by, the evcc project**. "evcc" and the evcc logo belong to the evcc
+project (evcc.io).
+
+Bundled third-party assets:
+
+- **evcc** — © evcc.io, [MIT](https://github.com/evcc-io/evcc/blob/master/LICENSE).
+  The UI deliberately mirrors evcc's look, and the app icon is derived from
+  evcc's lightning mark (with an added "update" badge).
+- **Montserrat** font — © The Montserrat Project Authors, licensed under the
+  [SIL Open Font License 1.1](web/font/OFL.txt).
