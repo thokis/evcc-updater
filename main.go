@@ -619,7 +619,8 @@ func handleSystem(w http.ResponseWriter, r *http.Request) {
 		"configPath":     cfg.ConfigPath,
 		"configExists":   fileExists(cfg.ConfigPath),
 		"service":        cfg.Service,
-		"serviceFile":    serviceFile(),
+		"serviceFile":    filepath.Base(serviceFile()),
+		"serviceState":   serviceState(),
 		"repo":           cfg.Repo,
 	}
 	if verr == nil {
@@ -1279,6 +1280,16 @@ func serviceFile() string {
 		return s
 	}
 	return cfg.Service
+}
+
+// serviceState returns the unit's active state ("active", "inactive", "failed", …).
+func serviceState() string {
+	name, args := systemctlCmd("is-active", cfg.Service)
+	out, _ := exec.Command(name, args...).CombinedOutput()
+	if s := strings.TrimSpace(string(out)); s != "" {
+		return s
+	}
+	return "unknown"
 }
 
 func systemctl(ctx context.Context, action string) error {
